@@ -17,6 +17,11 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
+try:
+    from .enhanced_dataset_features import FEATURE_GROUPS, V2_FEATURES, HistoryV2
+except ImportError:  # direct CLI invocation
+    from enhanced_dataset_features import FEATURE_GROUPS, V2_FEATURES, HistoryV2
+
 SCHEDULE_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
 TEAM_URL = "https://github.com/nflverse/nflverse-data/releases/download/stats_team/stats_team_week_{year}.csv"
 GAME_COLUMNS = ("game_id", "season", "week", "game_type", "gameday", "gametime",
@@ -151,9 +156,10 @@ def rate(events, index, min_games=3):
     return sum(x for x, _ in pairs) / sum(n for _, n in pairs) if len(pairs) >= min_games else math.nan
 
 
-def build_dataset(games, stats, *, start, as_of, lead_minutes, results_lag_hours):
+def build_dataset(games, stats, *, start, as_of, lead_minutes, results_lag_hours, feature_version=1):
     """Replay kickoff and result availability separately, not current-game outcome rows."""
     history = defaultdict(lambda: deque(maxlen=5))
+    extended = HistoryV2() if feature_version == 2 else None
     ratings = {}
     releases = []
     sequence = itertools.count()
@@ -166,7 +172,9 @@ def build_dataset(games, stats, *, start, as_of, lead_minutes, results_lag_hours
 
     def release_until(cutoff):
         while releases and releases[0][0] < cutoff:
-            _, _, game = heapq.heappop(releases)
+            _, _, game, expected = heapq.heappop(releases)
+            if extended is not None:
+                extended.observe(game, stats, expected)
             h, a = game.home_team, game.away_team
             season = int(game.season)
             hr, ar = rating(h, season), rating(a, season)
@@ -210,14 +218,17 @@ def build_dataset(games, stats, *, start, as_of, lead_minutes, results_lag_hours
                 "home_prior_def_epa_per_recorded_play_5": rate(h_hist, 5),
                 "away_prior_def_epa_per_recorded_play_5": rate(a_hist, 5),
                 "prior_turnover_margin_diff_5": avg((e[7] for e in h_hist), 3) - avg((e[7] for e in a_hist), 3),
+                **(extended.snapshot(game) if extended is not None else {}),
                 "home_points_for": game.home_score if known else math.nan,
                 "away_points_for": game.away_score if known else math.nan,
                 "home_win": int(game.home_score > game.away_score)
                 if known and game.home_score != game.away_score else math.nan,
             })
         if known:
-            heapq.heappush(releases, (kickoff + lag, next(sequence), game))
-    return pd.DataFrame(output, columns=[*KEYS, *FEATURES, *TARGETS])
+            heapq.heappush(releases, (kickoff + lag, next(sequence), game,
+                                    extended.expectation(game) if extended is not None else None))
+    features = (*FEATURES, *V2_FEATURES) if extended is not None else FEATURES
+    return pd.DataFrame(output, columns=[*KEYS, *features, *TARGETS])
 
 
 def main():
@@ -230,6 +241,7 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=Path("backend/data/enhanced_cache"))
     parser.add_argument("--cache-hours", type=float, default=12)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--feature-version", type=int, choices=(1, 2), default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("backend/data/enhanced"))
     args = parser.parse_args()
     if not 2000 <= args.start <= args.end or args.lead_minutes < 0 or args.results_lag_hours < 6 or args.cache_hours < 0:
@@ -256,7 +268,9 @@ def main():
     team_rows = pd.concat([pd.read_csv(path, usecols=list(STATS_COLUMNS)) for _, path in stats_paths],
                           ignore_index=True) if stats_paths else pd.DataFrame(columns=STATS_COLUMNS)
     out = build_dataset(games, clean_stats(team_rows), start=args.start, as_of=as_of,
-                        lead_minutes=args.lead_minutes, results_lag_hours=args.results_lag_hours)
+                        lead_minutes=args.lead_minutes, results_lag_hours=args.results_lag_hours,
+                        feature_version=args.feature_version)
+    features = (*FEATURES, *V2_FEATURES) if args.feature_version == 2 else FEATURES
     data = out.to_csv(index=False, float_format="%.7f", lineterminator="\n").encode("utf-8")
     manifest = {
         "dataset_sha256": hashlib.sha256(data).hexdigest(),
@@ -266,16 +280,19 @@ def main():
         "completed": int(out.home_points_for.notna().sum()),
         "decisive_labeled": int(out.home_win.notna().sum()),
         "unlabeled_scores": int(out.home_points_for.isna().sum()),
-        "feature_columns": list(FEATURES), "target_columns": list(TARGETS), "sources": sources,
-        "coverage": {col: round(float(out[col].notna().mean()), 5) for col in FEATURES},
+        "feature_columns": list(features), "target_columns": list(TARGETS),
+        **({"feature_version": 2, "added_feature_groups": FEATURE_GROUPS}
+           if args.feature_version == 2 else {}), "sources": sources,
+        "coverage": {col: round(float(out[col].notna().mean()), 5) for col in features},
         "by_season": {str(y): {"rows": len(b), "completed": int(b.home_points_for.notna().sum())}
                       for y,b in out.groupby("season")},
         "limitations": ["Past box scores use a conservative assumed availability lag, not archived publication timestamps.",
                         "No market odds, starting-QB or injury data without independently timestamped pregame feeds.",
                         "Upcoming-game rows represent this snapshot; rebuild before kickoff."],
     }
-    atomic_write(args.output_dir / "nfl_enhanced.csv", data)
-    atomic_write(args.output_dir / "nfl_enhanced_manifest.json",
+    stem = "nfl_enhanced_v2" if args.feature_version == 2 else "nfl_enhanced"
+    atomic_write(args.output_dir / f"{stem}.csv", data)
+    atomic_write(args.output_dir / f"{stem}_manifest.json",
                  (json.dumps(manifest, indent=2, allow_nan=False) + "\n").encode())
     print(json.dumps({k: manifest[k] for k in ("rows","completed","unlabeled_scores","coverage","dataset_sha256")},
                      indent=2))
