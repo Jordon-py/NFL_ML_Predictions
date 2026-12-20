@@ -135,3 +135,10 @@ it("retries only failures visible under the current filter", () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry 1 failed" }));
   expect(onPredictAll.mock.lastCall[0].map((game) => game.home_team)).toEqual(["PHI"]);
 });
+
+it("distinguishes a historical forecast from a pregame forecast", () => {
+  render(<TeamGrid games={games} onPredict={vi.fn()} />);
+  expect(screen.getAllByRole("button", { name: "Run historical forecast" })).toHaveLength(2);
+  expect(screen.getAllByText("A forecast run now is not a pregame prediction.")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Generate prediction" })).toBeNull();
+});

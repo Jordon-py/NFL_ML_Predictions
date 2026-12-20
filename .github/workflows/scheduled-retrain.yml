@@ -2,16 +2,20 @@ name: Scheduled Retrain
 
 on:
   schedule:
-    # Weekly on Monday at 10:15 UTC. Keeps retraining automatic without
-    # auto-promoting binary model artifacts into production.
-    - cron: "15 10 * * 1"
+    - cron: '0 22 * * 0'
+      timezone: America/Los_Angeles
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/scheduled-retrain.yml'
+      - 'backend/scripts/train_weekly_shadow.py'
+      - 'backend/scripts/build_enhanced_dataset.py'
+      - 'backend/tests/test_weekly_shadow.py'
+      - 'requirements.txt'
 
 permissions:
   contents: read
-
-env:
-  PYTHON_VERSION: "3.12"
 
 concurrency:
   group: scheduled-retrain-${{ github.ref }}
@@ -20,84 +24,45 @@ concurrency:
 jobs:
   retrain:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 25
     env:
-      BUNDLE_VERSION: scheduled-${{ github.run_id }}
-      N_JOBS: "2"
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v6
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install training dependencies
+      - name: Install pinned training dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          python -m pip install "pytest>=9.0.0,<10.0.0"
+          grep -E '^(joblib|numpy|pandas|pytest|scikit-learn|scipy|threadpoolctl)==' requirements.txt > "$RUNNER_TEMP/training-requirements.txt"
+          python -m pip install -r "$RUNNER_TEMP/training-requirements.txt"
+          python -m pytest backend/tests/test_weekly_shadow.py -q
 
-      - name: Verify model runtime pins
+      - name: Refresh pregame data and fit candidate
         run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
+          set -euo pipefail
+          python -m backend.scripts.build_enhanced_dataset \
+            --start 2018 --end "$(date -u +%Y)" --cache-hours 0 \
+            --cache-dir "$RUNNER_TEMP/nfl-source" --output-dir "$RUNNER_TEMP/nfl-snapshot"
+          python -m backend.scripts.train_weekly_shadow \
+            --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
+            --output "$RUNNER_TEMP/nfl-weekly-candidate"
+          git diff --exit-code -- backend/models
 
-          import ollama
-          import sklearn
-
-          metadata = json.loads(Path("backend/models/metadata.json").read_text(encoding="utf-8"))
-          expected = str(metadata.get("sklearn_version") or "").strip()
-          actual = sklearn.__version__
-
-          if not expected:
-              raise SystemExit("backend/models/metadata.json is missing sklearn_version")
-          if actual != expected:
-              raise SystemExit(
-                  f"scikit-learn runtime drift: metadata requires {expected}, workflow installed {actual}"
-              )
-
-          print(f"scikit-learn runtime matches model metadata: {actual}")
-          print(f"ollama package import ok: {getattr(ollama, '__version__', 'installed')}")
-          PY
-
-      - name: Run focused contract tests
-        run: |
-          python -m pytest \
-            backend/tests/test_feature_contract.py \
-            backend/tests/test_model_bundle_contract.py \
-            backend/tests/test_pipeline_status.py \
-            -q
-
-      - name: Rebuild dataset and retrain model bundle
-        run: |
-          current_year="$(date -u +%Y)"
-          python backend/scripts/weekly_retrain.py \
-            --build-start-season 2018 \
-            --build-end-season "${current_year}" \
-            --splits 5 \
-            --embargo 1
-
-      - name: Upload retrain reports and model artifacts
-        if: always()
+      - name: Save offline candidate, report and prospective forecasts
         uses: actions/upload-artifact@v7
         with:
-          name: scheduled-retrain-${{ github.run_id }}
-          if-no-files-found: warn
-          retention-days: 30
+          name: nfl-weekly-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 90
           path: |
-            backend/reports/automation/weekly_retrain_latest.json
-            backend/reports/versioning/**
-            backend/reports/drift/**
-            backend/data/datasets/latest_dataset.json
-            backend/data/datasets/latest_scores.json
-            backend/data/datasets/runs/**
-            backend/models/metadata.json
-            backend/models/training_report.json
-            backend/models/run_summary.json
-            backend/models/feature_manifest.json
-            backend/models/*.joblib
+            ${{ runner.temp }}/nfl-weekly-candidate/
+            ${{ runner.temp }}/nfl-snapshot/nfl_enhanced_manifest.json

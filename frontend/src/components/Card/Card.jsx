@@ -326,6 +326,7 @@ export default function Card({
   const homeWordmark = matchup.home_wordmark;
 
   const kickoff = matchup.kickoff ? new Date(matchup.kickoff) : null;
+  const kickoffHasPassed = kickoff && kickoff.getTime() <= Date.now();
   const kickoffDisplayTime = getKickoffDisplayTime(matchup.kickoff);
   const kickoffDateTime =
     kickoff && !Number.isNaN(kickoff.getTime()) ? kickoff.toISOString() : undefined;
@@ -382,6 +383,7 @@ export default function Card({
             >
               {kickoffDisplayTime}
             </time>
+            {kickoffHasPassed && <small>Kickoff passed</small>}
           </div>
         </header>
 
@@ -483,8 +485,8 @@ export default function Card({
           ) : (
             <div className={styles.actionPanel}>
               <div>
-                <strong>Ready to forecast</strong>
-                <span>See projected scores and win chances.</span>
+                <strong>{kickoffHasPassed ? "Historical matchup" : "Ready to forecast"}</strong>
+                <span>{kickoffHasPassed ? "A forecast run now is not a pregame prediction." : "See projected scores and win chances."}</span>
               </div>
               <button
                 type="button"
@@ -492,7 +494,7 @@ export default function Card({
                 onClick={onClick}
                 disabled={typeof onClick !== 'function'}
               >
-                Generate prediction
+                {kickoffHasPassed ? "Run historical forecast" : "Generate prediction"}
               </button>
             </div>
           )}

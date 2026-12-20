@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import NavBar from '../components/NavBar/NavBar.jsx';
-import { getHealthStatus, getNextWeekSchedule } from '../api/client.js';
+import { getHealthStatus, getModelStatus, getNextWeekSchedule } from '../api/client.js';
 import { buildMatchupKey, getGameWeek } from '../utils/gameUtils.js';
 import { getDashboardDestination } from '../utils/slateLinks.js';
 import styles from './StatsPage.module.css';
@@ -19,6 +19,7 @@ function kickoffTime(game) {
 export default function StatsPage({ authSession, onSignOut }) {
   const [request, setRequest] = useState(0);
   const [health, setHealth] = useState(null);
+  const [model, setModel] = useState(null);
   const [schedule, setSchedule] = useState({ status: 'loading', games: [] });
 
   useEffect(() => {
@@ -26,6 +27,10 @@ export default function StatsPage({ authSession, onSignOut }) {
     getHealthStatus().then(
       (result) => { if (active) setHealth(result ?? { status: 'unknown' }); },
       () => { if (active) setHealth({ status: 'unknown' }); },
+    );
+    getModelStatus().then(
+      (result) => { if (active) setModel(result?.provenance || {}); },
+      () => { if (active) setModel({}); },
     );
     getNextWeekSchedule().then(
       (games) => { if (active) setSchedule({ status: 'ready', games }); },
@@ -36,12 +41,17 @@ export default function StatsPage({ authSession, onSignOut }) {
 
   const refresh = () => {
     setHealth(null);
+    setModel(null);
     setSchedule({ status: 'loading', games: [] });
     setRequest((value) => value + 1);
   };
 
   const serviceLabel = !health ? 'Checking…' : health.status === 'healthy' ? 'Ready'
     : health.status === 'unhealthy' ? 'Unavailable' : 'Could not verify';
+  const trainedAt = model?.trained_at ? Date.parse(model.trained_at) : NaN;
+  const trainedLabel = Number.isFinite(trainedAt)
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(trainedAt)
+    : null;
   const upcoming = [...schedule.games].sort((a, b) =>
     (kickoffTime(a) ?? Number.MAX_SAFE_INTEGER) - (kickoffTime(b) ?? Number.MAX_SAFE_INTEGER),
   ).slice(0, 5);
@@ -65,6 +75,10 @@ export default function StatsPage({ authSession, onSignOut }) {
         <section className={styles.panel} aria-labelledby="service-status-heading">
           <h2 id="service-status-heading">Forecast service</h2>
           <p role="status">{serviceLabel}</p>
+          {model === null ? <p>Checking model details…</p> :
+            <p>{model.bundle_version ? `Model ${model.bundle_version}` : 'Model version unavailable'}
+              {trainedLabel ? ` · Trained ${trainedLabel} (UTC)` : ' · Training date unavailable'}</p>}
+          <p>Ready means forecasts can run. It does not measure prediction accuracy.</p>
         </section>
         <section className={styles.panel} aria-labelledby="upcoming-games-heading" aria-busy={schedule.status === 'loading'}>
           <h2 id="upcoming-games-heading">Upcoming games</h2>

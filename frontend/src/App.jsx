@@ -73,6 +73,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
     current,
     history,
     historySummary,
+    historyStatus,
     health,
     seasonContext,
     scheduleLoading,
@@ -135,6 +136,8 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             onClearHistory={resetHistory}
             historyCount={count}
             historySummary={historySummary}
+            historyStatus={historyStatus}
+            onRefreshHistory={refreshHistory}
           />
         )}
       />

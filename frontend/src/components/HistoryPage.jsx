@@ -7,6 +7,8 @@ export default function HistoryPage({
   onSignOut,
   history = [],
   historySummary = null,
+  historyStatus = "ready",
+  onRefreshHistory,
   health,
   onClearHistory,
   historyCount = 0,
@@ -56,8 +58,20 @@ export default function HistoryPage({
       />
 
       <main aria-label="Prediction history">
-        <HistoryChart history={safeHistory} summary={historySummary} />
-        {safeCount > 0 && typeof onClearHistory === 'function' && (
+        {historyStatus === "error" && (
+          <section className="history-controls" aria-label="History unavailable">
+            <div role="status">
+              <strong>Couldn’t load saved predictions.</strong>
+              {safeHistory.length > 0 && <p>Showing the predictions already on this device.</p>}
+            </div>
+            <button type="button" className="clear-history-button" onClick={() => onRefreshHistory?.().catch(() => {})}>Retry history</button>
+          </section>
+        )}
+        {historyStatus === "loading" && <p className="history-controls" role="status">Loading saved predictions…</p>}
+        {(safeHistory.length > 0 || historyStatus === "ready") && (
+          <HistoryChart history={safeHistory} summary={historySummary} />
+        )}
+        {safeCount > 0 && historyStatus === "ready" && typeof onClearHistory === 'function' && (
           <section className="history-controls" aria-label="Manage prediction history">
             {confirmClear ? (
               <>
