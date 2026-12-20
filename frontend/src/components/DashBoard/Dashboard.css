@@ -6,6 +6,7 @@
 }
 
 .dashboard__hero {
+  margin-bottom: 1rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1.25rem;
@@ -25,19 +26,10 @@
   gap: 0.45rem;
 }
 
-.dashboard__eyebrow {
-  margin: 0;
-  font-size: 0.76rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--lch-accent, #85d6ff) 74%, white 10%);
-}
-
 .dashboard__title {
   margin: 0;
-  font-size: clamp(1.9rem, 3vw, 2.9rem);
+  font-size: clamp(1.45rem, 2.4vw, 2.2rem);
   line-height: 1.05;
-  max-width: 12ch;
   color: var(--c-text-on-dark, #dae6f6);
 }
 
@@ -112,61 +104,6 @@
   background: color-mix(in oklab, var(--glass, #111628) 84%, #08111f 16%);
 }
 
-.dashboard__summaryGrid {
-  margin: 1.1rem 0 1.3rem;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
-}
-
-.dashboard__stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 1rem 1.05rem;
-  min-height: 128px;
-  border-radius: 18px;
-  border: 1px solid color-mix(in oklab, var(--c-brand-1, #54ade8) 18%, transparent);
-  background:
-    linear-gradient(180deg, oklch(0% 0 0), oklch(24.776% 0.00003 271.152 / 0.429)),
-    color-mix(in oklab, var(--glass, #111628) 82%, #08111f 18%);
-  box-shadow: 0 16px 36px oklch(0% 0 0 / 0.18);
-}
-
-.dashboard__stat--accent {
-  border-color: color-mix(in oklab, var(--c-accent, #54ade8) 42%, transparent);
-  background:
-    radial-gradient(circle at top right, color-mix(in oklab, var(--c-accent, #54ade8) 18%, transparent), transparent 55%),
-    color-mix(in oklab, var(--glass, #111628) 78%, #08111f 22%);
-}
-
-.dashboard__stat--success {
-  border-color: color-mix(in oklab, var(--color-health-ok, #3cd98f) 38%, transparent);
-}
-
-.dashboard__stat--warning {
-  border-color: color-mix(in oklab, var(--color-health-error, #ff7b61) 34%, transparent);
-}
-
-.dashboard__statLabel {
-  font-size: 0.78rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--c-text-muted-on-dark, #c9d3e0);
-}
-
-.dashboard__statValue {
-  font-size: clamp(1.35rem, 2vw, 1.9rem);
-  line-height: 1.1;
-  color: var(--c-text-on-dark, #f6f6f6);
-}
-
-.dashboard__statDetail {
-  color: var(--c-text-muted-on-dark, #c9d3e0);
-  font-size: 0.85rem;
-  line-height: 1.45;
-}
-
 .dashboard__notice {
   margin-bottom: 1.1rem;
   padding: 0.95rem 1rem;
@@ -201,9 +138,6 @@
     justify-content: flex-start;
   }
 
-  .dashboard__summaryGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 640px) {
@@ -221,12 +155,13 @@
   }
 
   .dashboard__control {
-    min-width: 0;
-    flex: 1 1 100%;
+    min-width: min(8rem, 100%);
+    flex: 1 1 calc(50% - 0.5rem);
   }
 
-  .dashboard__summaryGrid {
-    grid-template-columns: 1fr;
+  .dashboard__controlGroup > .dashboard__btn {
+    flex: 1 1 auto;
+    min-height: 44px;
   }
 
   .dashboard__notice {
@@ -600,3 +535,23 @@
     min-width: 0;
   }
 }
+
+/* Compact scoreboard controls keep the active week in view. */
+.dashboard__hero {
+  align-items: center;
+  background: linear-gradient(120deg, oklch(22% 0.05 253), oklch(14% 0.025 255) 68%);
+  border-radius: 18px;
+  box-shadow: 0 16px 36px oklch(0% 0 0 / 0.23);
+}
+.dashboard__kicker {
+  margin: 0;
+  color: #9ed7fa;
+  font-size: .73rem;
+  font-weight: 750;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.dashboard__weekNav { display: flex; flex-wrap: wrap; gap: .5rem; }
+.dashboard__weekNav .dashboard__btn { min-height: 44px; padding: .45rem .75rem; font-size: .84rem; }
+.dashboard__btn:focus-visible,
+.dashboard__control select:focus-visible { outline: 2px solid #9ed7fa; outline-offset: 2px; }

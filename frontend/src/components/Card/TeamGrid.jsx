@@ -22,8 +22,8 @@ const normalizeSearchText = (value) => (value ?? '').toString().trim().toLowerCa
 function getGameStatus(game, predictions, loading, errors) {
   const key = buildMatchupKey(game);
   if (!key) return 'open';
-  if (errors?.[key]) return 'error';
   if (loading?.[key]) return 'loading';
+  if (errors?.[key]) return 'error';
   if (predictions?.[key]) return 'predicted';
   return 'open';
 }
@@ -81,15 +81,9 @@ export default function TeamGrid({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const safeGames = Array.isArray(games) ? games : [];
-  const predictedCount = safeGames.filter((game) => {
-    const key = buildMatchupKey(game);
-    return key && predictions?.[key];
-  }).length;
-  const errorCount = safeGames.filter((game) => {
-    const key = buildMatchupKey(game);
-    return key && errors?.[key];
-  }).length;
-  const remainingCount = Math.max(0, safeGames.length - predictedCount);
+  const predictedCount = safeGames.filter((game) =>
+    getGameStatus(game, predictions, loading, errors) === 'predicted',
+  ).length;
   const filteredGames = useMemo(
     () =>
       safeGames.filter((game) => {
@@ -104,11 +98,13 @@ export default function TeamGrid({
       }),
     [safeGames, searchQuery, statusFilter, predictions, loading, errors]
   );
-  const visiblePredictedCount = filteredGames.filter((game) => {
+  const visiblePending = filteredGames.filter((game) =>
+    getGameStatus(game, predictions, loading, errors) === 'open',
+  );
+  const retryableGames = filteredGames.filter((game) => {
     const key = buildMatchupKey(game);
-    return key && predictions?.[key];
-  }).length;
-  const remainingVisibleCount = Math.max(0, filteredGames.length - visiblePredictedCount);
+    return Boolean(key && errors?.[key] && !predictions?.[key] && !loading?.[key]);
+  });
   const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== 'all';
 
   // Prefer explicit week; fall back to first game; default to 10 as safe placeholder.
@@ -156,47 +152,33 @@ export default function TeamGrid({
       data-week={safeWeek}
     >
       <header className="team-grid__header">
-        <div className="team-grid__heading">
-          <span className="team-grid__badge">Week {safeWeek}</span>
-          <h2 className="team-grid__title">Week {safeWeek}</h2>
+        <div>
+          <h2 className="team-grid__title">Matchups</h2>
+          <p className="team-grid__subtitle" aria-live="polite">
+            {filteredGames.length} of {safeGames.length} games · {predictedCount} predicted
+          </p>
         </div>
         <div className="team-grid__actions">
-          <div className="team-grid__progress" aria-label="Prediction progress">
-            <span>{predictedCount} predicted</span>
-            <span>{remainingCount} remaining</span>
-            {errorCount > 0 ? <span>{errorCount} need retry</span> : null}
-            {hasActiveFilters ? <span>{filteredGames.length} visible</span> : null}
-          </div>
+          {retryableGames.length > 0 && (
+            <button
+              type="button"
+              className="team-grid__btn team-grid__btn--ghost"
+              disabled={isBulkLoading || typeof onPredictAll !== 'function'}
+              onClick={() => onPredictAll?.(retryableGames.map(normalizeMatchup))}
+            >
+              Retry {retryableGames.length} failed
+            </button>
+          )}
           <button
             type="button"
             className="team-grid__btn"
-            onClick={
-              typeof onPredictAll === 'function'
-                ? () => onPredictAll(filteredGames.map((game) => normalizeMatchup(game)))
-                : undefined
-            }
-            disabled={
-              isLoading ||
-              isBulkLoading ||
-              remainingVisibleCount === 0 ||
-              typeof onPredictAll !== 'function'
-            }
-            aria-busy={isBulkLoading ? 'true' : 'false'}
+            onClick={() => onPredictAll?.(visiblePending.map(normalizeMatchup))}
+            disabled={isBulkLoading || !visiblePending.length || typeof onPredictAll !== 'function'}
+            aria-busy={isBulkLoading}
           >
-            {isBulkLoading
-              ? 'Predicting...'
-              : remainingVisibleCount === 0
-                ? hasActiveFilters
-                  ? 'Visible Complete'
-                  : 'Slate Complete'
-                : hasActiveFilters
-                  ? 'Predict visible'
-                  : 'Predict All Games'}
+            {isBulkLoading ? 'Predicting…' : hasActiveFilters ? 'Predict visible' : 'Predict remaining'}
           </button>
         </div>
-        <p className="team-grid__subtitle">
-          Showing <strong>{filteredGames.length}</strong> of <strong>{safeGames.length}</strong> games scheduled.
-        </p>
       </header>
 
       <div className="team-grid__tools" aria-label="Slate filters">

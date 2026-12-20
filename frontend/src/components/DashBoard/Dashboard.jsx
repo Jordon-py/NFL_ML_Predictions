@@ -37,16 +37,6 @@ function formatKickoff(value) {
   });
 }
 
-function DashboardStat({ label, value, detail, tone = "default" }) {
-  return (
-    <article className={`dashboard__stat dashboard__stat--${tone}`}>
-      <span className="dashboard__statLabel">{label}</span>
-      <strong className="dashboard__statValue">{value}</strong>
-      <span className="dashboard__statDetail">{detail}</span>
-    </article>
-  );
-}
-
 function buildSeasonOptions(currentSeason, selectedSeason) {
   const baseSeason = Number.isFinite(Number(currentSeason))
     ? Number(currentSeason)
@@ -65,7 +55,6 @@ export default function Dashboard({
   predictions = {},
   loading = {},
   errors = {},
-  history = [],
   pushHistory,
   refreshHistory,
   health = { status: "unknown", reason: null },
@@ -88,7 +77,6 @@ export default function Dashboard({
   const safePredictions = predictions && typeof predictions === "object" ? predictions : {};
   const safeLoading = loading && typeof loading === "object" ? loading : {};
   const safeErrors = errors && typeof errors === "object" ? errors : {};
-  const safeHistory = Array.isArray(history) ? history : [];
   const userId = authSession?.userId || null;
 
   const [chatMessages, setChatMessages] = useState(() => {
@@ -126,18 +114,21 @@ export default function Dashboard({
 
   const weekValue = getGameWeek(safeGames[0]) ?? seasonContext?.display_week ?? week ?? null;
   const weekLabel = weekValue != null ? `Week ${weekValue}` : seasonContext?.label || "Next Slate";
+  const loadedSeason = Number(safeGames[0]?.season ?? seasonContext?.current_season);
+  const canStepWeek = Number.isInteger(loadedSeason) && loadedSeason > 0
+    && Number.isInteger(Number(weekValue)) && Number(weekValue) >= 1
+    && Number(weekValue) <= MAX_WEEK && typeof loadScheduleForWeek === "function";
+  const stepWeek = (offset) => {
+    if (!canStepWeek || scheduleLoading) return;
+    const target = Number(weekValue) + offset;
+    if (target >= 1 && target <= MAX_WEEK) void loadScheduleForWeek(loadedSeason, target);
+  };
   const nextKickoff = safeGames[0]?.kickoff || seasonContext?.next_kickoff || null;
   const healthyService = health?.status === "healthy";
-  const predictionCount = Object.keys(safePredictions).length;
   const seasonOptions = useMemo(
     () => buildSeasonOptions(seasonContext?.current_season, selectedSeason),
     [seasonContext?.current_season, selectedSeason]
   );
-  const selectedGames = safeGames.length;
-  const resolvedHistoryCount = safeHistory.filter(
-    (entry) => entry?.final_home_score != null && entry?.final_away_score != null
-  ).length;
-
   const loadRequestedSlate = async () => {
     if (typeof loadScheduleForWeek !== "function") return;
     await loadScheduleForWeek(selectedSeason, selectedWeek);
@@ -263,21 +254,29 @@ export default function Dashboard({
         onSignOut={onSignOut}
         state={{
           health,
-          title: "Prediction Dashboard",
-          heroSubtitle: seasonContext?.message || "Forecast the current NFL slate and compare every matchup.",
-          subtitle: `${safeGames.length} matchup${safeGames.length === 1 ? "" : "s"} ready to forecast`,
           healthLabel: healthyService ? "Service: Live" : `Service: ${health?.status ?? "unknown"}`,
-          weekLabel,
         }}
       />
 
       <main className="dashboard" aria-label="NFL Predict Dashboard">
         <section className="dashboard__hero">
           <div className="dashboard__titleWrap">
-            <p className="dashboard__eyebrow">Forecast workspace</p>
-            <h1 className="dashboard__title">Forecast any slate with one shared prediction flow.</h1>
-            <p className="dashboard__subtitle">
-              {seasonContext?.message || "Browse a specific week, run predictions, and keep history aligned with the backend."}
+            <p className="dashboard__kicker">NFL Predict{loadedSeason > 0 ? ` · ${loadedSeason} season` : ""}</p>
+            <h1 className="dashboard__title">{weekLabel} predictions</h1>
+            {canStepWeek && (
+              <div className="dashboard__weekNav" role="group" aria-label="Browse weeks">
+                <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                  disabled={scheduleLoading || Number(weekValue) <= 1}
+                  onClick={() => stepWeek(-1)}>← Previous week</button>
+                <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                  disabled={scheduleLoading || Number(weekValue) >= MAX_WEEK}
+                  onClick={() => stepWeek(1)}>Next week →</button>
+              </div>
+            )}
+            <p className="dashboard__subtitle" aria-live="polite">
+              {scheduleLoading
+                ? "Loading games…"
+                : `${safeGames.length} game${safeGames.length === 1 ? "" : "s"}${nextKickoff ? ` · First kickoff: ${formatKickoff(nextKickoff)}` : ""}`}
             </p>
           </div>
 
@@ -316,9 +315,9 @@ export default function Dashboard({
                 className="dashboard__btn"
                 onClick={loadRequestedSlate}
                 disabled={scheduleLoading}
-                aria-busy={scheduleLoading ? "true" : "false"}
+                aria-busy={scheduleLoading}
               >
-                {scheduleLoading ? "Loading..." : "Load Slate"}
+                {scheduleLoading ? "Loading..." : "Show games"}
               </button>
 
               <button
@@ -327,41 +326,10 @@ export default function Dashboard({
                 onClick={loadNextSlate}
                 disabled={scheduleLoading}
               >
-                Next Slate
+                Upcoming games
               </button>
             </div>
           </div>
-        </section>
-
-        <section className="dashboard__summaryGrid" aria-label="Slate summary">
-          <DashboardStat
-            label="Active slate"
-            value={weekLabel}
-            detail={
-              selectedSeason
-                ? `Season ${selectedSeason}`
-                : seasonContext?.phase === "offseason"
-                  ? "Offseason mode"
-                  : "Upcoming matchups ready"
-            }
-            tone="accent"
-          />
-          <DashboardStat
-            label="Games loaded"
-            value={selectedGames}
-            detail={selectedGames ? "Cards ready for prediction" : "No games returned for this filter"}
-          />
-          <DashboardStat
-            label="Next kickoff"
-            value={formatKickoff(nextKickoff)}
-            detail="Local browser time"
-          />
-          <DashboardStat
-            label="History resolved"
-            value={resolvedHistoryCount}
-            detail={`${predictionCount} prediction${predictionCount === 1 ? "" : "s"} in this session`}
-            tone={healthyService ? "success" : "warning"}
-          />
         </section>
 
         {scheduleError ? (
@@ -375,11 +343,10 @@ export default function Dashboard({
           </section>
         ) : null}
 
-        {!healthyService ? (
+        {["degraded", "unhealthy"].includes(health?.status) ? (
           <section className="dashboard__notice" role="status">
             <p>
-              <strong>Prediction service is degraded.</strong> Schedule and history remain available, but
-              model blockers may prevent new forecasts until backend readiness is restored.
+              <strong>New forecasts may be unavailable.</strong> You can still browse the schedule and your history.
             </p>
           </section>
         ) : null}

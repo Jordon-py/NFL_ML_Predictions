@@ -125,3 +125,12 @@ describe("TeamGrid slate filters", () => {
     expect(await screen.findByText(/calibrated model projection/)).toBeTruthy();
   });
 });
+
+it("retries only failures visible under the current filter", () => {
+  const onPredictAll = vi.fn();
+  render(<TeamGrid games={games} onPredictAll={onPredictAll}
+    errors={{ "2025-1-BUF-KC": "offline", "2025-1-PHI-DAL": "offline" }} />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "PHI" } });
+  fireEvent.click(screen.getByRole("button", { name: "Retry 1 failed" }));
+  expect(onPredictAll.mock.lastCall[0].map((game) => game.home_team)).toEqual(["PHI"]);
+});

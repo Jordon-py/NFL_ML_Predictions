@@ -12,25 +12,11 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import './NavBar.css';
 
 const NAV_ITEMS = [
-  { to: '/app', label: 'Dashboard', end: true },
+  { to: '/app', label: 'Predictions', end: true },
   { to: '/history', label: 'History' },
   { to: '/stats', label: 'Overview' },
   { to: '/settings', label: 'Account' },
 ];
-
-const ROUTE_LABELS = {
-  '/app': 'Prediction Dashboard',
-  '/history': 'Prediction History',
-  '/stats': 'Service Overview',
-  '/settings': 'Account',
-};
-
-function formatTimestamp(value) {
-  if (!value) return 'Session ready';
-  const timestamp = new Date(value);
-  if (Number.isNaN(timestamp.getTime())) return 'Session active';
-  return `Signed in ${timestamp.toLocaleDateString()}`;
-}
 
 /**
  * NavBar.jsx
@@ -75,11 +61,7 @@ function NavBar({ state = {}, authSession, onSignOut }) {
       ? 'error'
       : 'unknown';
 
-  const pageTitle = state?.title || ROUTE_LABELS[location.pathname] || 'Forecast Workspace';
-  const pageSubtitle = state?.heroSubtitle || state?.subtitle || 'Forecasts, history, and guided matchup insights';
   const healthLabel = state?.healthLabel || `Service: ${health?.status ?? 'unknown'}`;
-  const weekLabel = state?.weekLabel || null;
-  const signedInLabel = formatTimestamp(authSession?.user?.signedInAt);
   const canSignOut = typeof onSignOut === 'function' && authSession?.isAuthenticated;
 
   const userInitials = useMemo(() => {
@@ -104,16 +86,8 @@ function NavBar({ state = {}, authSession, onSignOut }) {
         <div className="navBar__brandCluster">
           <NavLink className="navBar__brand" to={authSession?.isAuthenticated ? '/app' : '/'}>
             <span className="navBar__brandMark" aria-hidden="true" />
-              <span className="navBar__brandCopy">
-              <span className="navBar__eyebrow">NFL Forecasts</span>
-              <span className="navBar__headline">Forecast Center</span>
-            </span>
+            <span className="navBar__headline">NFL Predict</span>
           </NavLink>
-
-          <div className="navBar__pageSummary">
-            <span className="navBar__pageTitle">{pageTitle}</span>
-            <span className="navBar__pageSubtitle">{pageSubtitle}</span>
-          </div>
         </div>
 
         <button
@@ -146,14 +120,11 @@ function NavBar({ state = {}, authSession, onSignOut }) {
               <span>{healthLabel}</span>
             </div>
 
-            {weekLabel ? <span className="navBar__metaPill">{weekLabel}</span> : null}
-
             {authSession?.isAuthenticated ? (
               <div className="navBar__user">
                 <span className="navBar__avatar" aria-hidden="true">{userInitials}</span>
                 <span className="navBar__userCopy">
                   <strong>{authSession.user?.name}</strong>
-                  <span>{signedInLabel}</span>
                 </span>
               </div>
             ) : null}

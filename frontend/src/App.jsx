@@ -98,7 +98,6 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             scheduleLoading={scheduleLoading}
             scheduleError={scheduleError}
             current={current}
-            history={history}
             health={health}
             loadScheduleForWeek={loadScheduleForWeek}
             setPrediction={setPrediction}
