@@ -1124,3 +1124,10 @@ section.team-main {
     min-width: 0;
   }
 }
+
+.history-controls__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}

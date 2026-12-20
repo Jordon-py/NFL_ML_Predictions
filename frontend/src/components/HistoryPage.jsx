@@ -1,31 +1,6 @@
-// ==========================================
-// File: frontend/src/components/HistoryPage.jsx
-// Role: React component for UI rendering.
-// Input Data: Props (data and callbacks).
-// Output Data: JSX markup.
-// Dependencies: react, ./NavBar/NavBar.jsx, ./HistoryChart.jsx, ./D_BUTTON.jsx
-// Notes: Presentation-focused component.
-// ==========================================
-
-/**
- * HistoryPage.jsx
- * ----------------
- * Purpose:
- *   Standalone route that renders the HistoryChart using props
- *   supplied by the top-level App state.
- *
- * Contract:
- *   - Receives prediction state via props.
- *   - Supplies a safe `history` array to <HistoryChart/>.
- *
- * Notes:
- *   - Chart render cost is roughly O(n) over `history.length`.
- *   - Page re-renders when `history` changes in App state.
- */
 import React, { useState } from 'react';
 import HistoryChart from './HistoryChart.jsx';
 import NavBar from './NavBar/NavBar.jsx';
-import D_BUTTON from './D_BUTTON.jsx';
 
 export default function HistoryPage({
   authSession,
@@ -42,12 +17,15 @@ export default function HistoryPage({
     : safeHistory.length;
   const [clearState, setClearState] = useState({ status: 'idle', message: '' });
 
+  const [confirmClear, setConfirmClear] = useState(false);
+
   const handleClearHistory = async () => {
     if (safeCount === 0 || clearState.status === 'loading') return;
 
     setClearState({ status: 'loading', message: 'Clearing saved prediction history...' });
     try {
-      await onClearHistory?.();
+      await onClearHistory();
+      setConfirmClear(false);
       setClearState({
         status: 'success',
         message: 'Prediction history was cleared for this signed-in profile.',
@@ -77,27 +55,39 @@ export default function HistoryPage({
         }}
       />
 
-      <section className="history-controls">
-        <div className="history-controls__copy">
-          <strong>History controls</strong>
-          <span>Clearing now removes server-backed records for this profile, not just the local screen.</span>
-        </div>
-        <D_BUTTON
-          onClear={handleClearHistory}
-          count={safeCount}
-          isClearing={clearState.status === 'loading'}
-        />
-      </section>
-      {clearState.message ? (
-        <p
-          className={`history-controls__status history-controls__status--${clearState.status}`}
-          role={clearState.status === 'error' ? 'alert' : 'status'}
-        >
-          {clearState.message}
-        </p>
-      ) : null}
-
-      <HistoryChart history={safeHistory} summary={historySummary} />
+      <main aria-label="Prediction history">
+        <HistoryChart history={safeHistory} summary={historySummary} />
+        {safeCount > 0 && typeof onClearHistory === 'function' && (
+          <section className="history-controls" aria-label="Manage prediction history">
+            {confirmClear ? (
+              <>
+                <div className="history-controls__copy">
+                  <strong>Clear saved predictions?</strong>
+                  <span>This removes server-backed history for this profile and can’t be undone.</span>
+                </div>
+                <div className="history-controls__actions">
+                  <button type="button" onClick={() => setConfirmClear(false)} disabled={clearState.status === 'loading'}>
+                    Cancel
+                  </button>
+                  <button type="button" className="clear-history-button" onClick={handleClearHistory} disabled={clearState.status === 'loading'}>
+                    {clearState.status === 'loading' ? 'Clearing…' : 'Yes, clear history'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button type="button" className="clear-history-button" onClick={() => setConfirmClear(true)}>
+                Clear saved history
+              </button>
+            )}
+          </section>
+        )}
+        {clearState.message && (
+          <p className={`history-controls__status history-controls__status--${clearState.status}`}
+            role={clearState.status === 'error' ? 'alert' : 'status'}>
+            {clearState.message}
+          </p>
+        )}
+      </main>
     </>
   );
 }

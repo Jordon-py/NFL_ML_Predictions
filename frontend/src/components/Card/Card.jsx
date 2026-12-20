@@ -19,7 +19,7 @@
 
 import React from 'react';
 import styles from './Card.module.css'; // CSS module styles
-import { getPremiumExplanation } from '../../api/client.js';
+import ForecastNotes from './ForecastNotes.jsx';
 
 /**
  * Local lookup of NFL team abbreviations - full team names.
@@ -169,45 +169,26 @@ function TeamLogoBadge({ teamCode, teamName, logoSrc }) {
   );
 }
 
+const isProbability = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+const showScore = (value) => Number.isFinite(value) ? Math.round(value) : '—';
+
 /**
  * Normalize a 0-1 probability into a rounded 0-100 integer.
  * Returns `null` when the input is missing or invalid.
  */
 const formatProbabilityAsPercentage = (probabilityValue) =>
-  typeof probabilityValue === 'number' && isFinite(probabilityValue)
+  isProbability(probabilityValue)
     ? Math.round(probabilityValue * 100)
     : null;
 
-const extractPremiumErrorMessage = (error) => {
-  const detail = error?.body?.detail;
-  if (typeof detail === 'string') return detail;
-  if (detail?.message) return detail.message;
-  if (error?.body?.error?.message) return error.body.error.message;
-  return error?.message || 'Failed to load premium breakdown';
-};
-
-const getExpertReasoningText = (prediction) => {
-  const reasoning =
-    prediction?.expert_reasoning ??
-    prediction?.expert_prediction?.reasoning ??
-    prediction?.expert_prediction?.reasoning_sentences;
-
-  if (Array.isArray(reasoning)) {
-    return reasoning.map((line) => String(line).trim()).filter(Boolean).join(' ');
-  }
-
-  return typeof reasoning === 'string' ? reasoning.trim() : '';
-};
-
 /** Build the main card CSS class string. */
-const buildCardClassNames = ({ hasPrediction, loading, error, debugClicked }) =>
+const buildCardClassNames = ({ hasPrediction, loading, error }) =>
   [
     styles.card,
     'game-card',
     hasPrediction ? styles.hasPrediction : '',
     loading ? styles.isLoading : '',
     error ? styles.isError : '',
-    debugClicked ? styles.debugClicked : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -236,41 +217,18 @@ const getKickoffDisplayTime = (kickoff) => {
 const derivePredictionMeta = (prediction) => {
   const homeScore = prediction?.home_score;
   const awayScore = prediction?.away_score;
-  const pointDiff =
-    prediction?.point_diff ??
-    (homeScore != null && awayScore != null ? homeScore - awayScore : null);
-
-  const hasScoreDetails =
-    homeScore != null ||
-    awayScore != null ||
-    pointDiff != null;
-
-  const sim = prediction?.simulation_metrics;
-  const isExpert = !!sim;
-  const classifierUsed = !isExpert && prediction?.win_classifier_used === true;
+  const hasScoreDetails = Number.isFinite(homeScore) || Number.isFinite(awayScore);
 
   const homeProb = prediction?.home_win_probability;
   const awayProb = prediction?.away_win_probability;
-  const homePct = formatProbabilityAsPercentage(homeProb);
-  const awayPct = formatProbabilityAsPercentage(awayProb);
-
-  const maxConfidence =
-    typeof homeProb === 'number' || typeof awayProb === 'number'
-      ? formatProbabilityAsPercentage(Math.max(homeProb ?? 0, awayProb ?? 0))
-      : null;
-
   return {
     hasScoreDetails,
-    classifierUsed,
-    isExpert,
-    maxConfidence,
-    sim,
     homeScore,
     awayScore,
-    homePct,
-    awayPct,
+    homePct: formatProbabilityAsPercentage(homeProb),
+    awayPct: formatProbabilityAsPercentage(awayProb),
   };
-};
+}
 
 /**
  * @typedef {Object} Matchup
@@ -372,58 +330,13 @@ export default function Card({
   const kickoffDateTime =
     kickoff && !Number.isNaN(kickoff.getTime()) ? kickoff.toISOString() : undefined;
 
-  // Local debug state for a brief visual click cue
-  const [debugClicked, setDebugClicked] = React.useState(false);
+  const { hasScoreDetails, homeScore, awayScore, homePct, awayPct } = derivePredictionMeta(prediction);
+  const hasProbability = homePct != null || awayPct != null;
+  const hasPrediction = hasScoreDetails || hasProbability;
+  const hasScore = Number.isFinite(homeScore) || Number.isFinite(awayScore);
+  const actualHasScore = Number.isFinite(actualScore?.home_score) && Number.isFinite(actualScore?.away_score);
 
-  // Premium AI breakdown state
-  const [premiumExplain, setPremiumExplain] = React.useState(null);
-  const [loadingPremium, setLoadingPremium] = React.useState(false);
-  const [premiumError, setPremiumError] = React.useState(null);
-  const [showPremiumExplain, setShowPremiumExplain] = React.useState(false);
-  const expertReasoningText = React.useMemo(
-    () => getExpertReasoningText(prediction),
-    [prediction]
-  );
-  const expertLayerUsed = prediction?.expert_prediction?.used_llm === true;
-  const premiumDisplayText = premiumExplain || expertReasoningText;
-
-  React.useEffect(() => {
-    setPremiumExplain(null);
-    setPremiumError(null);
-    setShowPremiumExplain(Boolean(expertReasoningText));
-  }, [
-    expertReasoningText,
-    prediction?.game_id,
-    prediction?.prediction_source,
-    homeTeam,
-    awayTeam,
-  ]);
-
-  const { hasScoreDetails, classifierUsed, isExpert, maxConfidence, sim, homeScore, awayScore, homePct, awayPct } =
-    derivePredictionMeta(prediction);
-  const hasPrediction =
-    Boolean(prediction) &&
-    (hasScoreDetails ||
-      prediction?.home_win_probability != null ||
-      prediction?.away_win_probability != null);
-  const predictedDiff =
-    hasPrediction && typeof homeScore === "number" && typeof awayScore === "number"
-      ? Math.round(homeScore - awayScore)
-      : null;
-  const actualHasScore =
-    actualScore?.home_score != null && actualScore?.away_score != null;
-  const actualDiff =
-    actualHasScore && typeof actualScore.home_score === "number" && typeof actualScore.away_score === "number"
-      ? Math.round(actualScore.home_score - actualScore.away_score)
-      : null;
-  const finalDelta =
-    actualDiff != null && predictedDiff != null ? actualDiff - predictedDiff : null;
-  const hasProbabilityMeter = Number.isFinite(homePct) && Number.isFinite(awayPct);
-  const favoriteTeamCode = hasProbabilityMeter && homePct >= awayPct ? homeTeam : awayTeam;
-  const favoriteTeamName = hasProbabilityMeter && homePct >= awayPct ? homeFullName : awayFullName;
-  const confidenceSummary = hasProbabilityMeter ? Math.max(homePct, awayPct) : null;
-
-  const cardClassName = buildCardClassNames({ hasPrediction, loading, error, debugClicked });
+  const cardClassName = buildCardClassNames({ hasPrediction, loading, error });
   const cardStyle = {
     "--i": index,
     ...(awayColor ? { "--away-color": awayColor } : {}),
@@ -433,78 +346,6 @@ export default function Card({
   };
   const awayTeamStyle = buildTeamStyleVars(awayWordmark, awayColor, awayColor2);
   const homeTeamStyle = buildTeamStyleVars(homeWordmark, homeColor, homeColor2);
-
-  const handlePremiumExplain = async (event) => {
-    try {
-      event?.stopPropagation?.();
-      if (loadingPremium) return;
-      if (expertReasoningText) {
-        setPremiumError(null);
-        setShowPremiumExplain((current) => !current);
-        return;
-      }
-      if (premiumExplain) {
-        setShowPremiumExplain(!showPremiumExplain);
-        return;
-      }
-
-      setLoadingPremium(true);
-      setPremiumError(null);
-      const res = await getPremiumExplanation({
-        home_team: homeTeam,
-        away_team: awayTeam,
-        season: matchup.season || 2025,
-        week: matchup.week || 1,
-      });
-      setPremiumExplain(String(res?.reply || 'Premium AI did not return an explanation.'));
-      setShowPremiumExplain(true);
-    } catch (err) {
-      console.error("[Card] premiumExplain failed", err);
-      setPremiumError(extractPremiumErrorMessage(err));
-    } finally {
-      setLoadingPremium(false);
-    }
-  };
-
-  /**
-   * Main click handler wrapper.
-   * - Adds debug instrumentation.
-   * - Guards against handler exceptions.
-   * - Preserves original semantics: call onClick() with no event arg.
-   */
-  const handlePredictAction = (event) => {
-    try {
-      event?.stopPropagation?.();
-      // Brief visual click cue for dev feedback
-      setDebugClicked(true);
-      setTimeout(() => setDebugClicked(false), 700);
-
-      if (typeof onClick === 'function') {
-        onClick();
-      }
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('[Card] onClick handler threw', err);
-    }
-  };
-
-  const handleReset = (event) => {
-    try {
-      event?.stopPropagation?.();
-    } catch (_e) {
-      /* noop */
-    }
-
-    if (typeof onReset === 'function') {
-      try {
-        onReset(matchup);
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('[Card] onReset handler threw', err);
-      }
-    }
-    // Reset is distinct from "open" - no fallback to onClick.
-  };
 
   return (
     <article
@@ -547,7 +388,6 @@ export default function Card({
         {/* Matchup row: logos + full team names */}
         <div className={styles.teamRow}>
           <div
-            id="away"
             className={`${styles.gameCard} game-card__team game-card__team--away`}
             style={awayTeamStyle}
           >
@@ -592,7 +432,7 @@ export default function Card({
               <button
                 type="button"
                 className={styles.predictButton}
-                onClick={handlePredictAction}
+                onClick={onClick}
                 disabled={typeof onClick !== 'function'}
               >
                 Try again
@@ -602,173 +442,54 @@ export default function Card({
             <>
               {/* Reset button: clears prediction via parent handler */}
               <button
-                id="reset-button"
                 type="button"
                 className={styles.resetButton}
-                onClick={handleReset}
+                onClick={() => onReset?.(matchup)}
                 aria-label="Reset prediction"
               >
                 Reset
               </button>
 
               <div className={styles.predictionBody}>
-                <div className={styles.badgeRow}>
-                  {expertLayerUsed ? (
-                    <span className={`${styles.badge} ${styles.expertBadge}`}>
-                      {prediction?.prediction_source === "gemma_cloud_expert_calibrated"
-                        ? "Gemma Cloud Expert Layer"
-                        : "AI commentary · ML forecast"}
-                    </span>
-                  ) : isExpert ? (
-                    <span className={`${styles.badge} ${styles.expertBadge}`}>
-                      Ensemble Mixture (ML + MC)
-                    </span>
-                  ) : (
-                    <span className={styles.badge}>
-                      {classifierUsed ? 'Joblib Classifier' : 'Logistic fallback'}
-                    </span>
-                  )}
-                  {prediction?.prediction_source && (
-                    <span className={styles.badge}>
-                      Source {prediction.prediction_source}
-                    </span>
-                  )}
-                  {typeof maxConfidence === 'number' && (
-                    <span className={styles.badge}>
-                      Confidence {maxConfidence}%
-                    </span>
-                  )}
-                </div>
-
-                {hasProbabilityMeter && (
-                  <div className={styles.probabilityPanel}>
-                    <div className={styles.probabilityHeader}>
-                      <span>Win edge</span>
-                      <strong>
-                        {favoriteTeamCode} {confidenceSummary}%
-                      </strong>
-                    </div>
-                    <div className={styles.probabilityTrack} aria-hidden="true">
-                      <div
-                        className={`${styles.probabilityFill} ${styles.probabilityFillAway}`}
-                        style={{ width: `${awayPct}%` }}
-                      />
-                      <div
-                        className={`${styles.probabilityFill} ${styles.probabilityFillHome}`}
-                        style={{ width: `${homePct}%` }}
-                      />
-                    </div>
-                    <div className={styles.probabilityScale}>
-                      <span>{awayTeam} {awayPct}%</span>
-                      <span>{favoriteTeamName}</span>
-                      <span>{homeTeam} {homePct}%</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Optional numeric details if present */}
-                <div className={styles.predScore}>
-                  <div className={styles.scoreRow}>
-                    <span>Predicted Score:</span>
-                    <b>
-                      {awayTeam} {Math.round(awayScore ?? 0)} -{' '}
-                      {homeTeam} {Math.round(homeScore ?? 0)}
-                    </b>
-                  </div>
-                  {isExpert && (
-                    <div className={styles.expertRange}>
-                      <span>Range:</span>
-                      <em>
-                        {Math.round(sim.sim_away_score - 1.28 * sim.sim_away_sd)}-
-                        {Math.round(sim.sim_away_score + 1.28 * sim.sim_away_sd)}
-                      </em>
-                      <span> vs </span>
-                      <em>
-                        {Math.round(sim.sim_home_score - 1.28 * sim.sim_home_sd)}-
-                        {Math.round(sim.sim_home_score + 1.28 * sim.sim_home_sd)}
-                      </em>
+                <dl className={styles.forecastSummary}>
+                  {hasProbability && (
+                    <div>
+                      <dt>Win chance</dt>
+                      <dd>{awayTeam} {awayPct == null ? '—' : `${awayPct}%`} · {homeTeam} {homePct == null ? '—' : `${homePct}%`}</dd>
                     </div>
                   )}
-                </div>
-
-                {/* Premium AI Breakdown Section */}
-                <div className={styles.premiumSection}>
-                  <button
-                    type="button"
-                    className={styles.premiumButton}
-                    onClick={handlePremiumExplain}
-                    disabled={loadingPremium}
-                  >
-                    {loadingPremium ? (
-                      <>
-                        <span className={styles.premiumSpinner} />
-                        ✨ Analyzing Matchup...
-                      </>
-                    ) : (
-                      <>
-                        ✨ {showPremiumExplain ? 'Hide Premium AI Breakdown' : 'View Premium AI Breakdown'}
-                      </>
-                    )}
-                  </button>
-
-                  {premiumError && (
-                    <div className={styles.premiumError}>
-                      ⚠️ {premiumError}
+                  {hasScore && (
+                    <div>
+                      <dt>Projected score</dt>
+                      <dd>{awayTeam} {showScore(awayScore)} · {homeTeam} {showScore(homeScore)}</dd>
                     </div>
                   )}
-
-                  {showPremiumExplain && premiumDisplayText && (
-                    <div className={styles.premiumContent}>
-                      <div className={styles.premiumContentHeader}>
-                        <span>{expertReasoningText ? 'Gemma Cloud Expert Reasoning' : '🤖 Premium AI Analyst Report'}</span>
-                      </div>
-                      <div className={styles.premiumText}>
-                        {premiumDisplayText.split('\n').map((line, idx) => {
-                          const trimmed = line.trim();
-                          if (trimmed.startsWith('###')) {
-                            return <h4 key={idx} className={styles.premiumH4}>{trimmed.replace('###', '')}</h4>;
-                          } else if (trimmed.startsWith('##')) {
-                            return <h3 key={idx} className={styles.premiumH3}>{trimmed.replace('##', '')}</h3>;
-                          } else if (trimmed.startsWith('*') || trimmed.startsWith('-')) {
-                            return <li key={idx} className={styles.premiumLi}>{trimmed.substring(1).trim()}</li>;
-                          } else if (trimmed) {
-                            return <p key={idx} className={styles.premiumP}>{trimmed}</p>;
-                          }
-                          return <div key={idx} style={{ height: '6px' }} />;
-                        })}
-                      </div>
+                  {Number.isFinite(awayScore) && Number.isFinite(homeScore) && (
+                    <div>
+                      <dt>Projected total</dt>
+                      <dd>{Math.round(awayScore) + Math.round(homeScore)} pts</dd>
                     </div>
                   )}
-                </div>
-                {actualHasScore && (
-                  <div className={styles.actualRow}>
-                    <span className={styles.actualLabel}>Final</span>
-                    <strong>
-                      {actualScore.home_score} - {actualScore.away_score}
-                    </strong>
-                    {actualScore.status && (
-                      <span className={styles.actualStatus}>{actualScore.status}</span>
-                    )}
-                    {finalDelta != null && (
-                      <span className={styles.actualDiff}>
-                        Diff vs prediction {finalDelta >= 0 ? "+" : ""}
-                        {finalDelta}
-                      </span>
-                    )}
-                  </div>
-                )}
+                  {actualHasScore && (
+                    <div>
+                      <dt>Final score</dt>
+                      <dd>{awayTeam} {actualScore.away_score} · {homeTeam} {actualScore.home_score}</dd>
+                    </div>
+                  )}
+                </dl>
+                <ForecastNotes key={prediction?.ts ?? prediction?.timestamp ?? prediction?.game_id} matchup={matchup} prediction={prediction} />
               </div>
             </>
           ) : (
             <div className={styles.actionPanel}>
               <div>
                 <strong>Ready to forecast</strong>
-                <span>Generate projected score, win edge, and model confidence for this matchup.</span>
+                <span>See projected scores and win chances.</span>
               </div>
               <button
                 type="button"
                 className={styles.predictButton}
-                onClick={handlePredictAction}
+                onClick={onClick}
                 disabled={typeof onClick !== 'function'}
               >
                 Generate prediction

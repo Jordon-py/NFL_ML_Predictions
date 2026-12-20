@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import HistoryChart from "./HistoryChart.jsx";
+afterEach(cleanup);
 
 describe("HistoryChart", () => {
   it("renders summary metrics and filters resolved predictions", () => {
@@ -52,4 +53,18 @@ describe("HistoryChart", () => {
     expect(screen.getByText(/KC@BUF/)).toBeTruthy();
     expect(screen.queryByText(/PHI@DAL/)).toBeNull();
   });
+});
+
+it("shows away-first scores, reports ties, and sorts total misses ahead of pending games", () => {
+  render(<HistoryChart history={[
+    { away_team: "KC", home_team: "BUF", away_score: 23, home_score: 27 },
+    { away_team: "DAL", home_team: "PHI", away_score: 14, home_score: 24, final_away_score: 24, final_home_score: 24, ts: "2026-01-01" },
+    { away_team: "NYG", home_team: "WAS", away_score: 14, home_score: 17, final_away_score: 14, final_home_score: 20, ts: "2026-02-01" },
+  ]} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort predictions" }), { target: { value: "total-desc" } });
+  const [first, , last] = screen.getAllByRole("article").slice(-3);
+  expect(first.textContent).toContain("14 – 24");
+  expect(first.textContent).toContain("Tie");
+  expect(first.textContent).toContain("Total miss10.0 pts");
+  expect(last.textContent).toContain("Pending");
 });

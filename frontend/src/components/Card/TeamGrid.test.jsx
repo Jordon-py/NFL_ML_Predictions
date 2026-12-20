@@ -115,14 +115,15 @@ describe("TeamGrid slate filters", () => {
 
     render(<TeamGrid week={1} games={games} predictions={predictions} />);
 
-    expect(screen.getByText("Gemma Cloud Expert Layer")).toBeTruthy();
+    expect(screen.getByText("KC 36% · BUF 64%")).toBeTruthy();
+    expect(screen.getByText("KC 23 · BUF 27")).toBeTruthy();
+    expect(screen.getByText("50 pts")).toBeTruthy();
+
+    const commentary = screen.getByText("AI commentary").closest("details");
+    expect(commentary.open).toBe(false);
+    commentary.open = true;
     expect(await screen.findByText(/Buffalo's home win profile/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Hide Premium AI Breakdown/i }));
-    expect(screen.queryByText(/Buffalo's home win profile/)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /View Premium AI Breakdown/i }));
-    expect(await screen.findByText(/calibrated model projection/)).toBeTruthy();
   });
 });
 
