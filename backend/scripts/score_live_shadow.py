@@ -13,6 +13,7 @@ from backend.scripts.baseline_enhanced_models import score_metrics, win_metrics
 from backend.scripts.build_enhanced_dataset import GAME_COLUMNS, SCHEDULE_URL, clean_games, fetch_csv
 from backend.scripts.optimize_enhanced_scores import paired_block_interval
 from backend.scripts.replay_saved_bundle import sha
+from backend.utils.team_codes import normalize_team_code
 
 SCORE_NAMES = ("saved_v1","ridge","hgb","fixed","adaptive")
 MIN_GAMES, MIN_CLOSE, MIN_WEEKS = 100, 35, 6
@@ -24,14 +25,17 @@ def score(report, final, now):
     rows = pd.DataFrame(report["games"])
     rows["kickoff_utc"] = pd.to_datetime(rows.kickoff, utc=True)
     capture = pd.to_datetime(rows.captured_at, utc=True)
-    if rows.game_id.duplicated().any() or (capture > rows.kickoff_utc-pd.Timedelta(hours=1)).any():
+    if rows.game_id.duplicated().any() or (capture > rows.kickoff_utc-pd.Timedelta(1,unit="h")).any():
         raise ValueError("Duplicate or late prospective forecast")
     known = final.dropna(subset=["home_score","away_score"])
-    known = known.loc[known.kickoff_utc + pd.Timedelta(hours=24) <= now].copy()
-    known["away_key"] = known.game_id.str.split("_").str[2]
-    known["home_key"] = known.game_id.str.split("_").str[3]
-    if not (known.away_key.eq(known.away_team) & known.home_key.eq(known.home_team)).all():
-        raise ValueError("Public schedule identity mismatch")
+    known = known.loc[known.kickoff_utc + pd.Timedelta(24,unit="h") <= now].copy()
+    identity = known.game_id.str.split("_", expand=True)
+    if not known.empty:
+        away = identity[2].map(normalize_team_code)
+        home = identity[3].map(normalize_team_code)
+        if not (away.eq(known.away_team) & home.eq(known.home_team)).all():
+            raise ValueError("Public schedule identity mismatch")
+        known["game_id"] = identity[0] + "_" + identity[1].str.zfill(2) + "_" + away + "_" + home
     joined=rows.merge(known[["game_id","kickoff_utc","home_score","away_score"]],
                       on=["game_id","kickoff_utc"],validate="one_to_one")
     segments={}

@@ -84,7 +84,7 @@ def main():
             kickoff=pd.Timestamp(g["kickoff"])
             if canonical not in sched.index or pd.Timestamp(sched.at[canonical,"kickoff_utc"]) != kickoff:
                 continue
-            if kickoff - pd.Timedelta(hours=1) > now and pd.isna(sched.at[canonical,"home_points_for"]):
+            if kickoff - pd.Timedelta(1,unit="h") > now and pd.isna(sched.at[canonical,"home_points_for"]):
                 if canonical in candidates:
                     raise ValueError("Duplicate schedule game")
                 candidates[canonical]=(g,kickoff)
@@ -109,7 +109,7 @@ def main():
         payload={k:g[k] for k in ("season","week","home_team","away_team")}
         reply=request("/debug/predict-input",payload)
         observed=pd.Timestamp(datetime.now(timezone.utc))
-        if observed > kickoff-pd.Timedelta(hours=1):
+        if observed > kickoff-pd.Timedelta(1,unit="h"):
             raise ValueError("Capture window closed")
         if reply["selected_row_source"]!="dataset_exact" or reply["dataset_hash"]!=audit["dataset_hash"]:
             raise ValueError("Exact row or matching dataset not available")

@@ -20,7 +20,7 @@ from backend.utils.experiment_ledger import DEFAULT_LEDGER, append_results, run_
 
 VERSION = "ridge-hgb-shadow-v1"
 GRID = np.arange(1, 10) / 10  # HGB shares; neither learner receives zero weight.
-LAG = pd.Timedelta(hours=24)
+LAG = pd.Timedelta(24,unit="h")
 CONFIG = "12-week in-season half-life, 40-game shrinkage, 10%–90% HGB, close Elo <75"
 TARGETS = ["home_points_for", "away_points_for"]
 FIT_START = 2021
