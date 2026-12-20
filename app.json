@@ -90,7 +90,7 @@
     "test": {
       "addons": [],
       "scripts": {
-        "test": "pytest tests/ -v"
+        "test": "python -m pytest backend/tests -v"
       }
     }
   }

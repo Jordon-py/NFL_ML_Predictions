@@ -11,6 +11,8 @@ numpy>=2.3.0,<3.0.0
 pandas>=2.3.0,<3.0.0
 scikit-learn==1.7.2
 joblib>=1.2.0,<1.5.0
+# Match the deployed plot renderer used by the forecast response and metrics tests.
+matplotlib==3.10.8
 
 # ML/AI libraries
 lightgbm>=4.0.0,<4.2.0
