@@ -32,7 +32,7 @@
  * - Let StatsPage consume this same hook instead of fetching separately.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clearPredictionHistory,
   getHealthStatus as fetchHealth,
@@ -248,7 +248,9 @@ function buildOffseasonStatusContext(status = null) {
   };
 }
 
-export function usePredictionState(authSession = null) {
+export function usePredictionState(authSession = null, linkedSlate = null) {
+  const linkedSeason = linkedSlate?.season;
+  const linkedWeek = linkedSlate?.week;
   const userId = authSession?.userId || "anonymous";
   const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
   const [schedule, setSchedule] = useState([]);
@@ -263,6 +265,7 @@ export function usePredictionState(authSession = null) {
   const [currentKey, setCurrentKey] = useState("");
   const [health, setHealth] = useState(INITIAL_HEALTH);
   const [seasonContext, setSeasonContext] = useState(INITIAL_SEASON_CONTEXT);
+  const defaultOffseasonRef = useRef(null);
   const [scheduleLoading, setScheduleLoading] = useState(true);
   const [scheduleError, setScheduleError] = useState(null);
   const [loadingByKey, setLoadingByKey] = useState({});
@@ -307,9 +310,12 @@ export function usePredictionState(authSession = null) {
       const offseasonMode = Boolean(offseasonRes?.offseason_mode);
       const offseasonSeason = toNumberOrNull(offseasonRes?.current_season) ?? new Date().getFullYear();
       const offseasonWeek = toNumberOrNull(offseasonRes?.current_week) ?? 1;
+      if (active) defaultOffseasonRef.current = offseasonMode ? offseasonRes : null;
 
       const [scheduleRes, historyRes, logosRes, summaryRes] = await Promise.allSettled([
-        offseasonMode ? getScheduleForWeek(offseasonSeason, offseasonWeek) : getNextWeekSchedule(),
+        linkedSeason != null && linkedWeek != null
+          ? getScheduleForWeek(linkedSeason, linkedWeek)
+          : offseasonMode ? getScheduleForWeek(offseasonSeason, offseasonWeek) : getNextWeekSchedule(),
         getPredictionHistory(MAX_HISTORY_ENTRIES, userId),
         getTeamLogos(),
         getHistorySummary(userId),
@@ -321,6 +327,10 @@ export function usePredictionState(authSession = null) {
       let nextSeasonContext = offseasonMode
         ? buildOffseasonStatusContext(offseasonRes)
         : await getSeasonContext(scheduleRows);
+      if (!active) return;
+      if (linkedSeason != null && linkedWeek != null) {
+        nextSeasonContext = { ...nextSeasonContext, current_season: linkedSeason, display_week: linkedWeek };
+      }
 
       const normalized = normalizeSchedule(scheduleRows);
       const teamMeta =
@@ -352,7 +362,7 @@ export function usePredictionState(authSession = null) {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, linkedSeason, linkedWeek]);
 
   // 2. Health Polling
   useEffect(() => {
@@ -386,23 +396,15 @@ export function usePredictionState(authSession = null) {
       setScheduleError(null);
       try {
         const isDefaultSlateRequest = seasonOverride == null && weekOverride == null;
-        const offseasonSeason = toNumberOrNull(seasonContext?.current_season);
-        const offseasonWeek = toNumberOrNull(seasonContext?.display_week) ?? 1;
-        let rows = await getScheduleForWeek(
-          isDefaultSlateRequest && seasonContext?.phase === "offseason" && offseasonSeason != null
-            ? offseasonSeason
-            : seasonOverride,
-          isDefaultSlateRequest && seasonContext?.phase === "offseason" && offseasonSeason != null
-            ? offseasonWeek
-            : weekOverride
+        const offseason = isDefaultSlateRequest ? defaultOffseasonRef.current : null;
+        const nextSeason = toNumberOrNull(offseason?.current_season);
+        const nextWeek = toNumberOrNull(offseason?.current_week) ?? 1;
+        const rows = await getScheduleForWeek(
+          offseason && nextSeason != null ? nextSeason : seasonOverride,
+          offseason && nextSeason != null ? nextWeek : weekOverride
         );
-        let nextSeasonContext = null;
-
-        if (isDefaultSlateRequest && seasonContext?.phase !== "offseason") {
-          nextSeasonContext = await getSeasonContext(rows);
-        } else if (isDefaultSlateRequest && seasonContext?.phase === "offseason") {
-          nextSeasonContext = buildOffseasonStatusContext(seasonContext);
-        }
+        const nextSeasonContext = !isDefaultSlateRequest ? null
+          : offseason ? buildOffseasonStatusContext(offseason) : await getSeasonContext(rows);
 
         const normalized = normalizeSchedule(rows);
         const enriched = applyTeamMeta(normalized, teamMeta);

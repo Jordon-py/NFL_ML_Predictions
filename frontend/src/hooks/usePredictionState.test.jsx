@@ -150,6 +150,19 @@ describe("usePredictionState", () => {
     expect(clientMocks.mockGetScheduleForWeek).toHaveBeenCalledWith(2025, 1);
   });
 
+  it("opens a shared archived week and restores the real upcoming slate", async () => {
+    clientMocks.mockGetOffseasonStatus.mockResolvedValueOnce({
+      offseason_mode: true, current_season: 2026, current_week: 1,
+    });
+    const { result } = renderHook(() => usePredictionState({ userId: "tester" }, { season: 2025, week: 16 }));
+    await waitFor(() => expect(result.current.scheduleLoading).toBe(false));
+    expect(result.current.week).toBe(16);
+    expect(clientMocks.mockGetScheduleForWeek).toHaveBeenCalledWith(2025, 16);
+    await act(async () => { await result.current.loadScheduleForWeek(null, null); });
+    expect(clientMocks.mockGetScheduleForWeek).toHaveBeenLastCalledWith(2026, 1);
+    expect(result.current.week).toBe(1);
+  });
+
   it("requests the next season explicitly when offseason mode is active", async () => {
     clientMocks.mockGetOffseasonStatus.mockResolvedValueOnce({
       offseason_mode: true,

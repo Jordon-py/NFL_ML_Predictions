@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { getDashboardDestination } from '../utils/slateLinks';
 import './LandingPage.css';
 
 const VALUE_PILLARS = [
@@ -35,6 +36,8 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
     return from && from !== '/' ? 'Continue where you left off' : 'Open dashboard';
   }, [location.state]);
 
+  const destination = getDashboardDestination(location.state?.from);
+
   const handleSubmit = (event) => {
     event.preventDefault();
     const result = onSignIn(email, password);
@@ -43,10 +46,10 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
       return;
     }
     setErrorMessage('');
-    navigate('/app');
+    navigate(destination);
   };
 
-  const handleContinue = () => navigate('/app');
+  const handleContinue = () => navigate(destination);
 
   return (
     <main className="landing-shell">

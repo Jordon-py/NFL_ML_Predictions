@@ -1446,7 +1446,10 @@ async def lifespan(app: FastAPI):
 
 
 # Comment 2: Mount FastAPI application with custom CORS middleware and routing rules.
+from backend.services.release_identity import get_release_identity
+
 app = FastAPI(lifespan=lifespan)
+app.add_api_route("/status/release", get_release_identity, methods=["GET"])
 
 
 # CORS configuration

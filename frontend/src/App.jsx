@@ -19,6 +19,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAuthSession } from './hooks/useAuthSession';
 import NavBar from './components/NavBar/NavBar';
+import { parseSlateLink } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
 const HistoryPage = lazy(() => import('./components/HistoryPage'));
@@ -58,7 +59,9 @@ function NotFoundPage({ isSignedIn }) {
 }
 
 function PredictionAppRoutes({ authSession, onSignOut }) {
-  const predictionState = usePredictionState(authSession);
+  const location = useLocation();
+  const linkedSlate = location.pathname === "/app" ? parseSlateLink(location.search) : null;
+  const predictionState = usePredictionState(authSession, linkedSlate);
   const {
     schedule,
     week,
@@ -106,6 +109,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             pushHistory={pushHistory}
             refreshHistory={refreshHistory}
             seasonContext={seasonContext}
+            linkedSlate={linkedSlate}
           />
         )}
       />
@@ -141,7 +145,7 @@ function ProtectedAppShell({ authSession, onSignOut }) {
 
   // Redirect anonymous visitors back to the landing page while preserving the intent.
   if (!authSession.isAuthenticated) {
-    return <Navigate to="/" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
   }
 
   return <PredictionAppRoutes authSession={authSession} onSignOut={onSignOut} />;

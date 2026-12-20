@@ -18,6 +18,7 @@ from backend.schemas_pipeline_status import (
     PipelineStatusResponse,
 )
 from backend.services import api_runtime as svc
+from backend.services.release_identity import get_release_identity
 
 router = APIRouter()
 
@@ -78,6 +79,7 @@ _route(
     response_model=svc.HistoryMetricsResponse,
 )
 _route("/status/models", svc.get_model_status, ["GET"])
+_route("/status/release", get_release_identity, ["GET"])
 _route("/status/runtime", svc.get_runtime_status, ["GET"], response_model=svc.RuntimeStatusResponse)
 _route("/status/dataset-versioning", svc.get_dataset_versioning_status, ["GET"])
 _route(

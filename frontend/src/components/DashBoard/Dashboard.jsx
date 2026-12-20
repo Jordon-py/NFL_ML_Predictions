@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import TeamGrid from "../Card/TeamGrid.jsx";
 import NavBar from "../NavBar/NavBar.jsx";
 import { predictGame, premiumChat } from "../../api/client.js";
 import { buildMatchupKey, buildPredictPayload, getGameWeek } from "../../utils/gameUtils.js";
+import { makeSlateLink } from "../../utils/slateLinks.js";
 import "./Dashboard.css";
 
 const MAX_WEEK = 22;
@@ -62,6 +63,7 @@ export default function Dashboard({
   scheduleLoading = false,
   scheduleError = null,
   loadScheduleForWeek,
+  linkedSlate = null,
   setPrediction,
   setLoading,
   setError,
@@ -73,6 +75,9 @@ export default function Dashboard({
     Number(week ?? seasonContext?.display_week ?? 1)
   );
   const [isBulkLoading, setIsBulkLoading] = useState(false);
+  const lastSlateRequest = useRef(null);
+  const [shareFeedback, setShareFeedback] = useState("");
+  const [manualSlateUrl, setManualSlateUrl] = useState("");
   const safeGames = Array.isArray(schedule) ? schedule : [];
   const safePredictions = predictions && typeof predictions === "object" ? predictions : {};
   const safeLoading = loading && typeof loading === "object" ? loading : {};
@@ -118,25 +123,38 @@ export default function Dashboard({
   const canStepWeek = Number.isInteger(loadedSeason) && loadedSeason > 0
     && Number.isInteger(Number(weekValue)) && Number(weekValue) >= 1
     && Number(weekValue) <= MAX_WEEK && typeof loadScheduleForWeek === "function";
+  const requestSlate = (season, round) => {
+    if (typeof loadScheduleForWeek !== "function") return;
+    lastSlateRequest.current = [season, round];
+    setShareFeedback("");
+    setManualSlateUrl("");
+    return loadScheduleForWeek(season, round);
+  };
   const stepWeek = (offset) => {
     if (!canStepWeek || scheduleLoading) return;
     const target = Number(weekValue) + offset;
-    if (target >= 1 && target <= MAX_WEEK) void loadScheduleForWeek(loadedSeason, target);
+    if (target >= 1 && target <= MAX_WEEK) void requestSlate(loadedSeason, target);
   };
-  const nextKickoff = safeGames[0]?.kickoff || seasonContext?.next_kickoff || null;
+  const nextKickoff = safeGames[0]?.kickoff || null;
   const healthyService = health?.status === "healthy";
   const seasonOptions = useMemo(
     () => buildSeasonOptions(seasonContext?.current_season, selectedSeason),
     [seasonContext?.current_season, selectedSeason]
   );
-  const loadRequestedSlate = async () => {
-    if (typeof loadScheduleForWeek !== "function") return;
-    await loadScheduleForWeek(selectedSeason, selectedWeek);
-  };
-
-  const loadNextSlate = async () => {
-    if (typeof loadScheduleForWeek !== "function") return;
-    await loadScheduleForWeek(null, null);
+  const loadRequestedSlate = () => requestSlate(selectedSeason, selectedWeek);
+  const loadNextSlate = () => requestSlate(null, null);
+  const retrySlate = () => requestSlate(...(lastSlateRequest.current
+    ?? (linkedSlate ? [linkedSlate.season, linkedSlate.week] : [null, null])));
+  const copySlate = async () => {
+    const url = makeSlateLink(window.location.origin, loadedSeason, Number(weekValue));
+    try {
+      await navigator.clipboard.writeText(url);
+      setManualSlateUrl("");
+      setShareFeedback("Week link copied.");
+    } catch {
+      setManualSlateUrl(url);
+      setShareFeedback("Copy the link below.");
+    }
   };
 
   const onPredict = async (game) => {
@@ -328,7 +346,15 @@ export default function Dashboard({
               >
                 Upcoming games
               </button>
+
+              {canStepWeek && safeGames.length > 0 && (
+                <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                  onClick={copySlate} disabled={scheduleLoading}>Copy week link</button>
+              )}
             </div>
+            <p aria-live="polite">{shareFeedback}</p>
+            {manualSlateUrl && <input aria-label="Weekly schedule link" readOnly value={manualSlateUrl}
+              onFocus={(event) => event.target.select()} />}
           </div>
         </section>
 
@@ -337,8 +363,8 @@ export default function Dashboard({
             <p>
               <strong>Schedule load failed:</strong> {scheduleError}
             </p>
-            <button type="button" className="dashboard__btn" onClick={loadRequestedSlate}>
-              Try again
+            <button type="button" className="dashboard__btn" onClick={retrySlate} disabled={scheduleLoading}>
+              Retry this schedule
             </button>
           </section>
         ) : null}
@@ -351,6 +377,12 @@ export default function Dashboard({
           </section>
         ) : null}
 
+        {!scheduleLoading && !scheduleError && safeGames.length === 0 && canStepWeek ? (
+          <section className="dashboard__notice" aria-label="No scheduled games">
+            <p>No games are available for {loadedSeason} Week {weekValue}.</p>
+            <button type="button" className="dashboard__btn" onClick={loadNextSlate}>Go to upcoming games</button>
+          </section>
+        ) : (
         <TeamGrid
           week={weekValue ?? selectedWeek}
           games={safeGames}
@@ -363,6 +395,7 @@ export default function Dashboard({
           onPredictAll={onPredictAll}
           isBulkLoading={isBulkLoading}
         />
+        )}
 
         {/* Premium AI Chat Coach Assistant Widget */}
         <div className="premium-chat-container">
