@@ -360,3 +360,46 @@ it("keeps premium explain requests open past the default API timeout", async () 
     vi.restoreAllMocks();
   }
 });
+
+describe("transport and slate safeguards", () => {
+  beforeEach(() => { vi.resetModules(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("does not retry a prediction POST after a server error", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ detail: "temporary" }, 503));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchJson } = await import("./client.js");
+    await expect(fetchJson("/predict", { method: "POST", retryAttempts: 3 })).rejects.toMatchObject({ status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds a stalled JSON body even after headers arrive", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async (_url, { signal }) => ({
+      ok: true, status: 200, json: () => new Promise((_resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+    })));
+    const { fetchJson } = await import("./client.js");
+    const check = expect(fetchJson("/health", { timeoutMs: 1000, retryAttempts: 0 }))
+      .rejects.toMatchObject({ status: 408 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await check;
+  });
+
+  it("rejects the previous slate when the next week is not available", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => textResponse("not found", 404)));
+    const { getScheduleForWeek } = await import("./client.js");
+    const previous = { season: 2026, week: 15, home_team: "PHI", away_team: "DAL" };
+    await expect(getScheduleForWeek(2026, 16, { fallbackRows: [previous] })).resolves.toEqual([]);
+  });
+
+  it("filters off-slate rows returned by the server", async () => {
+    const home = { season: 2026, week: 16, home_team: "PHI", away_team: "DAL" };
+    const old = { season: 2025, week: 16, home_team: "KC", away_team: "BUF" };
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([old, home])));
+    const { getScheduleForWeek } = await import("./client.js");
+    const rows = await getScheduleForWeek(2026, 16);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject(home);
+  });
+});

@@ -615,7 +615,9 @@ export default function Card({
                 <div className={styles.badgeRow}>
                   {expertLayerUsed ? (
                     <span className={`${styles.badge} ${styles.expertBadge}`}>
-                      Gemma Cloud Expert Layer
+                      {prediction?.prediction_source === "gemma_cloud_expert_calibrated"
+                        ? "Gemma Cloud Expert Layer"
+                        : "AI commentary · ML forecast"}
                     </span>
                   ) : isExpert ? (
                     <span className={`${styles.badge} ${styles.expertBadge}`}>

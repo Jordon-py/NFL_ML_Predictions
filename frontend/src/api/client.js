@@ -254,10 +254,11 @@ function buildJsonHeaders(headers) {
   return merged;
 }
 
-async function safeReadJson(res) {
+async function safeReadJson(res, signal) {
   try {
     return await res.json();
   } catch {
+    if (signal?.aborted) throw abortReason(signal);
     return null; // some endpoints (or errors) can return empty bodies
   }
 }
@@ -795,10 +796,13 @@ async function fetchJsonWithRetries(url, options = {}) {
     timeoutMs: requestedTimeoutMs = REQUEST_TIMEOUT_MS,
     ...fetchOptions
   } = options;
-  const maxAttempts = Math.max(0, Math.floor(asFiniteNumber(retryAttempts, 0))) + 1;
+  // An interrupted write may already have succeeded on the server.
+  const safeMethod = ["GET", "HEAD"].includes(String(fetchOptions.method ?? "GET").toUpperCase());
+  const maxAttempts = safeMethod ? Math.max(0, Math.floor(asFiniteNumber(retryAttempts, 0))) + 1 : 1;
   const timeoutMs = Math.max(1000, asFiniteNumber(requestedTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS));
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (externalSignal?.aborted) throw abortReason(externalSignal);
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(makeAbortError(`Request timed out after ${timeoutMs}ms`, "TimeoutError")),
@@ -814,10 +818,9 @@ async function fetchJsonWithRetries(url, options = {}) {
         signal,
         headers: buildJsonHeaders(headers),
       });
-      if (timeout) clearTimeout(timeout);
-
-      // Parse body even for errors (helps UI show backend detail)
-      const body = await safeReadJson(res);
+      // The deadline covers the response body, not just server headers.
+      const body = await safeReadJson(res, signal);
+      if (signal.aborted) throw abortReason(signal);
 
       if (!res.ok) {
         throw new HttpError(`Request failed (${res.status})`, {
@@ -829,14 +832,17 @@ async function fetchJsonWithRetries(url, options = {}) {
 
       return body;
     } catch (error) {
-      clearTimeout(timeout);
-      const normalizedError = isTimeoutError(error) ? timeoutHttpError(error, url, timeoutMs) : error;
+      if (externalSignal?.aborted) throw abortReason(externalSignal);
+      const deadlineExceeded = controller.signal.aborted || isTimeoutError(error);
+      const normalizedError = deadlineExceeded ? timeoutHttpError(error, url, timeoutMs) : error;
       if (isAbortError(normalizedError)) throw normalizedError;
       const canRetry =
         attempt < maxAttempts &&
         (isRetryableHttpError(normalizedError) || isRetryableNetworkError(normalizedError));
       if (!canRetry) throw normalizedError;
       await delay(150 * attempt);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -941,12 +947,18 @@ export async function getNextWeekSchedule() {
 export async function getScheduleForWeek(season, week, { fallbackRows = [] } = {}) {
   const requestedSeason = toNumberOrNull(season);
   const requestedWeek = toNumberOrNull(week);
+  const matchesRequestedSlate = (game) =>
+    (requestedSeason == null || toNumberOrNull(game?.season) === requestedSeason) &&
+    (requestedWeek == null || toNumberOrNull(game?.week) === requestedWeek);
   if (requestedSeason != null && requestedWeek != null) {
     if (ENDPOINT_SUPPORT.scheduleQuery !== false) {
       try {
         const res = await fetchJson(`/schedule?season=${requestedSeason}&week=${requestedWeek}`);
         ENDPOINT_SUPPORT.scheduleQuery = true;
-        return dedupeScheduleRows(normalizeScheduleRows(extractArrayPayload(res, ["games", "ScheduleGame"])));
+        const rows = dedupeScheduleRows(normalizeScheduleRows(extractArrayPayload(res, ["games", "ScheduleGame"])));
+        const matches = rows.filter(matchesRequestedSlate);
+        // An explicit empty result is authoritative; an off-slate payload is not.
+        if (!rows.length || matches.length) return matches;
       } catch (error) {
         if (!isHttpNotFound(error)) throw error;
         ENDPOINT_SUPPORT.scheduleQuery = false;
@@ -963,14 +975,7 @@ export async function getScheduleForWeek(season, week, { fallbackRows = [] } = {
 
   if (Array.isArray(fallbackRows) && fallbackRows.length > 0) {
     const normalizedFallback = dedupeScheduleRows(normalizeScheduleRows(fallbackRows));
-    const fallbackMatches = normalizedFallback.filter((game) => {
-      const gameSeason = toNumberOrNull(game?.season);
-      const gameWeek = toNumberOrNull(game?.week);
-      const seasonOk = requestedSeason == null || gameSeason === requestedSeason;
-      const weekOk = requestedWeek == null || gameWeek === requestedWeek;
-      return seasonOk && weekOk;
-    });
-    return fallbackMatches.length > 0 ? fallbackMatches : normalizedFallback;
+    return normalizedFallback.filter(matchesRequestedSlate);
   }
 
   return [];

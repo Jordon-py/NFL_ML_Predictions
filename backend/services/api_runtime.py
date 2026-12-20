@@ -183,6 +183,8 @@ PREDICT_CACHE_TTL_SEC = max(0, int(SETTINGS.predict_cache_ttl_sec))
 PREDICT_CACHE_MAX_ITEMS = max(50, int(SETTINGS.predict_cache_max_items))
 GAME_SCORE_SYNC_TTL_SEC = 900
 EXPERT_CONTEXT_TIMEOUT_S = _env_float_setting("EXPERT_CONTEXT_TIMEOUT_S", 4.0, minimum=1.0)
+# Keep optional commentary below the frontend's default 12s predict deadline.
+EXPERT_PREDICTION_BUDGET_S = min(8.0, _env_float_setting("EXPERT_PREDICTION_BUDGET_S", 6.0, minimum=0.1))
 EXPERT_INJURY_LIMIT = _env_int_setting("EXPERT_INJURY_LIMIT", 4, minimum=0)
 EXPERT_OLLAMA_TIMEOUT_S = _env_float_setting(
     "EXPERT_OLLAMA_TIMEOUT_S",
@@ -2459,86 +2461,19 @@ async def _build_expert_matchup_context(
     }
 
 
-def _bounded_probability(value: Any) -> Optional[float]:
-    try:
-        prob = float(value)
-    except (TypeError, ValueError):
-        return None
-    if prob > 1.0 and prob <= 100.0:
-        prob /= 100.0
-    return float(np.clip(prob, 0.01, 0.99))
-
-
-def _three_sentence_reasoning(raw: Any, fallback: str) -> str:
-    if isinstance(raw, list):
-        pieces = [str(item).strip() for item in raw if str(item).strip()]
-    else:
-        text = str(raw or "").replace("\n", " ").strip()
-        pieces = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
-    cleaned: List[str] = []
-    for piece in pieces:
-        sentence = piece.strip()
-        if not sentence:
-            continue
-        if sentence[-1] not in ".!?":
-            sentence += "."
-        cleaned.append(sentence)
-        if len(cleaned) == 3:
-            break
-    while len(cleaned) < 3:
-        cleaned.append(fallback)
-    return " ".join(cleaned[:3])
-
-
-def _parse_expert_prediction_json(
-    content: str,
-    *,
-    home_team: str,
-    away_team: str,
-    fallback_prediction: Dict[str, Any],
-) -> Dict[str, Any]:
+def _parse_expert_commentary(content: str) -> Dict[str, Any]:
+    """Only allow commentary through the LLM boundary, never model outputs."""
     from backend.ollama.client import strip_code_fences
 
     parsed = json.loads(strip_code_fences(content))
-    if not isinstance(parsed, dict):
-        raise ValueError("expert response was not a JSON object")
-
-    home_score = _clamp_score(float(parsed.get("home_score")))
-    away_score = _clamp_score(float(parsed.get("away_score")))
-    predicted_winner = str(parsed.get("predicted_winner") or "").strip().upper()
-    confidence = _bounded_probability(parsed.get("confidence") or parsed.get("confidence_score"))
-    home_prob = _bounded_probability(parsed.get("home_win_probability"))
-
-    if home_prob is None and confidence is not None and predicted_winner in {home_team, away_team}:
-        home_prob = confidence if predicted_winner == home_team else 1.0 - confidence
-    if home_prob is None:
-        home_prob = _bounded_probability(fallback_prediction.get("home_win_probability")) or 0.5
-    away_prob = float(1.0 - home_prob)
-    confidence = float(confidence if confidence is not None else max(home_prob, away_prob))
-
-    if predicted_winner not in {home_team, away_team}:
-        predicted_winner = home_team if home_prob >= away_prob else away_team
-
-    fallback_reason = (
-        f"The final prediction keeps the ML model as the anchor and adjusts only when the supplied "
-        f"context supports the change."
-    )
-    reasoning = _three_sentence_reasoning(
-        parsed.get("reasoning") or parsed.get("explanation") or parsed.get("rationale"),
-        fallback_reason,
-    )
-    return {
-        "used_llm": True,
-        "home_score": float(home_score),
-        "away_score": float(away_score),
-        "home_win_probability": float(home_prob),
-        "away_win_probability": away_prob,
-        "confidence": float(np.clip(confidence, 0.01, 0.99)),
-        "confidence_percentage": int(round(float(np.clip(confidence, 0.01, 0.99)) * 100)),
-        "predicted_winner": predicted_winner,
-        "reasoning": reasoning,
-        "reasoning_sentences": [part.strip() for part in re.split(r"(?<=[.!?])\s+", reasoning) if part.strip()][:3],
-    }
+    lines = parsed.get("reasoning") if isinstance(parsed, dict) else None
+    if not isinstance(lines, list) or len(lines) != 3 or any(
+        not isinstance(line, str) or not 0 < len(line.strip()) <= 280 for line in lines
+    ):
+        raise ValueError("Expected three short commentary sentences")
+    clean = [" ".join(line.split()) for line in lines]
+    clean = [line if line.endswith((".", "!", "?")) else line + "." for line in clean]
+    return {"used_llm": True, "reasoning": " ".join(clean), "reasoning_sentences": clean}
 
 
 async def _generate_expert_prediction(
@@ -2561,25 +2496,14 @@ async def _generate_expert_prediction(
     model = (os.getenv("OLLAMA_MODEL", "gemma4:31b-cloud").split(",")[0].strip() or "gemma4:31b-cloud")
     host = os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_HOST") or "https://ollama.com"
     prompt_payload = {
-        "task": (
-            "You are the final NFL prediction calibration layer. Use the ML model output, calibrated "
-            "classifier confidence, backend dataset context, ESPN records/standings, and ESPN injury "
-            "context to make the final displayed prediction."
-        ),
+        "task": "Explain the supplied NFL model forecast without changing it.",
         "rules": [
-            "Return ONLY valid JSON.",
-            "Do not invent injuries, records, standings, odds, or weather outside the supplied context.",
-            "Keep score adjustments conservative unless the supplied context strongly supports a change.",
-            "reasoning must be exactly 3 concise sentences for the frontend card.",
+            "Return only valid JSON.",
+            "Use only the supplied data and call out important uncertainty.",
+            "Do not propose a different score, winner, probability, or confidence.",
+            "Write exactly three concise sentences for the explanation panel.",
         ],
-        "output_schema": {
-            "home_score": "number",
-            "away_score": "number",
-            "home_win_probability": "0-1 number",
-            "confidence": "0-1 number for the predicted winner",
-            "predicted_winner": f"{home_team} or {away_team}",
-            "reasoning": ["sentence 1", "sentence 2", "sentence 3"],
-        },
+        "output_schema": {"reasoning": ["sentence 1", "sentence 2", "sentence 3"]},
         "matchup": {
             "home_team": home_team,
             "away_team": away_team,
@@ -2597,7 +2521,7 @@ async def _generate_expert_prediction(
         messages=[
             {
                 "role": "system",
-                "content": "You are a cautious NFL expert and probability calibration layer. Output JSON only.",
+                "content": "Explain the NFL model forecast. Do not make or change predictions. Output JSON only.",
             },
             {"role": "user", "content": json.dumps(prompt_payload, default=str)},
         ],
@@ -2611,19 +2535,13 @@ async def _generate_expert_prediction(
         }
 
     try:
-        expert = _parse_expert_prediction_json(
-            str(result.get("content") or ""),
-            home_team=home_team,
-            away_team=away_team,
-            fallback_prediction=prediction,
-        )
+        expert = _parse_expert_commentary(str(result.get("content") or ""))
     except Exception as exc:
         return {
             "used_llm": False,
             "model": result.get("model") or model,
             "host": result.get("host") or host,
             "reason": f"Invalid expert JSON: {str(exc).splitlines()[0]}",
-            "raw_content": str(result.get("content") or "")[:500],
         }
 
     expert.update(
@@ -2666,52 +2584,56 @@ async def _apply_expert_prediction_layer(
     model_prediction = _model_prediction_snapshot(prediction)
     prediction["model_prediction"] = model_prediction
 
-    try:
-        external_context = await _build_expert_matchup_context(
-            home_team=str(prediction.get("home_team") or ""),
-            away_team=str(prediction.get("away_team") or ""),
-            season=int(prediction.get("season") or 0),
-            week=int(prediction.get("week") or 0),
-            row_df=row_df,
-            score_full_df=score_full_df,
-        )
-    except Exception as exc:
-        external_context = {
-            "sources": ["backend dataset"],
-            "dataset_matchup_context": _dataset_matchup_context(row_df, score_full_df),
-            "warning": str(exc).splitlines()[0],
-        }
+    external_context: Dict[str, Any] = {}
 
-    expert = await _generate_expert_prediction(
-        prediction=prediction,
-        model_prediction=model_prediction,
-        external_context=external_context,
-        request=request,
-    )
-    if not expert.get("used_llm"):
-        expert = _fallback_expert_prediction(prediction, str(expert.get("reason") or "expert layer unavailable"))
+    async def commentary() -> Dict[str, Any]:
+        nonlocal external_context
+        try:
+            external_context = await _build_expert_matchup_context(
+                home_team=str(prediction.get("home_team") or ""),
+                away_team=str(prediction.get("away_team") or ""),
+                season=int(prediction.get("season") or 0),
+                week=int(prediction.get("week") or 0),
+                row_df=row_df,
+                score_full_df=score_full_df,
+            )
+        except Exception:
+            external_context = {
+                "sources": ["backend dataset"],
+                "dataset_matchup_context": _dataset_matchup_context(row_df, score_full_df),
+                "warning": "External matchup context unavailable",
+            }
+        return await _generate_expert_prediction(
+            prediction=prediction, model_prediction=model_prediction,
+            external_context=external_context, request=request,
+        )
+
+    # Regenerate compatibility fields from the ML output, regardless of the LLM payload.
+    expert = _fallback_expert_prediction(prediction, "Expert commentary unavailable")
+    if not EXPERT_PREDICTION_ENABLED:
+        expert["reason"] = "Expert commentary is disabled"
+    else:
+        try:
+            generated = await asyncio.wait_for(commentary(), timeout=EXPERT_PREDICTION_BUDGET_S)
+            if generated.get("used_llm"):
+                expert.pop("reason", None)
+                expert.update(
+                    used_llm=True,
+                    **{key: generated.get(key) for key in (
+                        "reasoning", "reasoning_sentences", "model", "host", "context_sources"
+                    )}
+                )
+        except TimeoutError:
+            expert["reason"] = "Expert commentary timed out"
+            logging.info("[Predict] Optional commentary met its deadline")
+        except Exception:
+            logging.warning("[Predict] Optional commentary failed", exc_info=True)
 
     prediction["expert_prediction"] = expert
-    prediction["expert_reasoning"] = expert.get("reasoning")
+    prediction["expert_reasoning"] = expert.get("reasoning") if expert["used_llm"] else None
     prediction["expert_model_used"] = expert.get("model")
     prediction["expert_host_used"] = expert.get("host")
     prediction["expert_context"] = external_context
-
-    if expert.get("used_llm"):
-        prediction.update(
-            {
-                "home_score": float(expert["home_score"]),
-                "away_score": float(expert["away_score"]),
-                "home_win_probability": float(expert["home_win_probability"]),
-                "away_win_probability": float(expert["away_win_probability"]),
-                "point_diff": float(expert["home_score"] - expert["away_score"]),
-                "predicted_home_points": float(expert["home_score"]),
-                "predicted_away_points": float(expert["away_score"]),
-                "predicted_total": float(expert["home_score"] + expert["away_score"]),
-                "home_win_prob": float(expert["home_win_probability"]),
-                "prediction_source": "gemma_cloud_expert_calibrated",
-            }
-        )
     return prediction
 
 
