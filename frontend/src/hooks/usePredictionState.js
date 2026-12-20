@@ -236,6 +236,8 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     const stored = loadPredictionHistoryFromStorage(historyStorageKey);
     return Array.isArray(stored) ? stored.map(ensureHistoryEntry) : [];
   });
+  const [historyStatus, setHistoryStatus] = useState("loading");
+  const historyRequest = useRef(0);
   const [historySummary, setHistorySummary] = useState(INITIAL_HISTORY_SUMMARY);
   const [current, setCurrent] = useState(null);
   const [currentKey, setCurrentKey] = useState("");
@@ -263,36 +265,35 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
 
   const refreshHistory = useCallback(
     async (limit = MAX_HISTORY_ENTRIES) => {
-      const [historyRes, summaryRes] = await Promise.all([
-        getPredictionHistory(limit, userId),
-        getHistorySummary(userId),
-      ]);
-
-      const entries = Array.isArray(historyRes?.entries) ? historyRes.entries : [];
-      setHistory(entries.map(ensureHistoryEntry));
-      setHistorySummary(summaryRes || INITIAL_HISTORY_SUMMARY);
-      return entries;
-    },
-    [userId]
+      const request = ++historyRequest.current;
+      setHistoryStatus("loading");
+      try {
+        const [result, summary] = await Promise.all([
+          getPredictionHistory(limit, userId), getHistorySummary(userId),
+        ]);
+        const entries = Array.isArray(result?.entries) ? result.entries : [];
+        if (request === historyRequest.current) {
+          setHistory(entries.map(ensureHistoryEntry));
+          setHistorySummary(summary || INITIAL_HISTORY_SUMMARY);
+          setHistoryStatus("ready");
+        }
+        return entries;
+      } catch (error) {
+        if (request === historyRequest.current) setHistoryStatus("error");
+        throw error;
+      }
+    }, [userId]
   );
 
-  // A week change should never reload account history or replace a recent prediction.
+  // Reload saved predictions on profile change, not on a schedule change.
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      getPredictionHistory(MAX_HISTORY_ENTRIES, userId),
-      getHistorySummary(userId),
-      getTeamLogos(),
-    ]).then(([past, summary, logos]) => {
-      if (!active) return;
-      if (past.status === "fulfilled" && Array.isArray(past.value?.entries)) {
-        setHistory(past.value.entries.map(ensureHistoryEntry));
-      }
-      if (summary.status === "fulfilled") setHistorySummary(summary.value || INITIAL_HISTORY_SUMMARY);
-      if (logos.status === "fulfilled") setTeamMeta(logos.value || {});
-    });
-    return () => { active = false; };
-  }, [userId]);
+    refreshHistory().catch(() => {});
+    getTeamLogos().then((logos) => {
+      if (active) setTeamMeta(logos || {});
+    }).catch(() => {});
+    return () => { active = false; historyRequest.current += 1; };
+  }, [refreshHistory]);
 
   const loadScheduleForWeek = useCallback(async (season, round) => {
     const id = ++requestId.current;
@@ -421,6 +422,8 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
 
   const resetHistory = useCallback(async () => {
     await clearPredictionHistory(userId);
+    historyRequest.current += 1;
+    setHistoryStatus("ready");
     setHistory([]);
     setCurrent(null);
     setCurrentKey("");
@@ -441,6 +444,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     current,
     history,
     historySummary,
+    historyStatus,
     health,
     seasonContext,
     scheduleLoading,

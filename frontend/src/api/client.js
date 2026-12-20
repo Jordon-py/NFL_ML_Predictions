@@ -1078,15 +1078,14 @@ export async function premiumChat(message, season = null, week = null, userId = 
 }
 
 export async function getPredictionHistory(limit = 100, userId = null) {
-  try {
-    const safeLimit = Number.isFinite(Number(limit)) ? Number(limit) : 100;
-    const headers = buildUserHeaders(userId);
-    const res = await fetchJson(`/history?limit=${safeLimit}`, headers ? { headers } : {});
-    return normalizeHistoryResponse(res);
-  } catch (error) {
-    warnUnlessAbort("[client] History endpoint unavailable; using empty list", error);
-    return normalizeHistoryResponse(null);
-  }
+  const safeLimit = Number.isFinite(Number(limit)) ? Number(limit) : 100;
+  const headers = buildUserHeaders(userId);
+  const result = await fetchJson(`/history?limit=${safeLimit}`, headers ? { headers } : {});
+  return normalizeHistoryResponse(result);
+}
+
+export function getModelStatus() {
+  return fetchJson("/status/models");
 }
 
 export async function clearPredictionHistory(userId = null) {
