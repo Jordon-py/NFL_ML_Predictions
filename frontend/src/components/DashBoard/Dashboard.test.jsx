@@ -37,7 +37,7 @@ describe("compact predictions dashboard", () => {
   });
 
   it("keeps the schedule visible when forecasting is unavailable", () => {
-    render(<Dashboard health={{ status: "unhealthy" }} />);
+    render(<Dashboard health={{ status: "unhealthy" }} schedule={[{ season: 2026, week: 3 }]} />);
     expect(screen.getByText("New forecasts may be unavailable.")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Matchups" })).toBeTruthy();
   });
@@ -67,4 +67,23 @@ it("exposes a manual copy fallback for loaded weekly slates", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Copy week link" }));
   const input = await screen.findByRole("textbox", { name: "Weekly schedule link" });
   expect(input.value).toContain("/app?season=2026&week=16");
+});
+
+it("does not advertise a fictional Week 0 while a shared week loads", () => {
+  render(<Dashboard linkedSlate={{ season: 2026, week: 16 }} scheduleLoading
+    seasonContext={{ current_season: 2026, display_week: null }} />);
+  expect(screen.queryByText(/Week 0|Offseason predictions/)).toBeNull();
+  expect(screen.getByText("Fetching 2026 Week 16")).toBeTruthy();
+  expect(screen.getByLabelText("Week").value).toBe("16");
+  expect(screen.queryByRole("button", { name: "Ask AI Coach" })).toBeNull();
+});
+
+it("clears the retry target when returning to an earlier link", () => {
+  const loadScheduleForWeek = vi.fn();
+  const props = { week: 16, seasonContext: { current_season: 2026 }, loadScheduleForWeek };
+  const { rerender } = render(<Dashboard {...props} linkedSlate={{ season: 2026, week: 16 }} />);
+  fireEvent.click(screen.getByRole("button", { name: /next week/i }));
+  rerender(<Dashboard {...props} linkedSlate={{ season: 2026, week: 15 }} scheduleError="offline" />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry this schedule" }));
+  expect(loadScheduleForWeek).toHaveBeenLastCalledWith(2026, 15);
 });

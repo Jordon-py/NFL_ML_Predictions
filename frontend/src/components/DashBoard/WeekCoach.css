@@ -1,0 +1,60 @@
+.week-coach { display: contents; }
+
+.week-coach__toggle {
+  margin-left: auto;
+  color: #ffdb88;
+  border-color: #94713f;
+  background: #33291b;
+}
+
+.week-coach section {
+  flex: 0 0 100%;
+  min-width: 0;
+  border: 1px solid #364f6b;
+  border-radius: var(--r-md);
+  padding: 1rem;
+  background: #0d1e32;
+}
+
+.week-coach h2 {
+  font: 700 1.04rem/1.4 var(--font-sans);
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.week-coach__suggestions,
+.week-coach [role="alert"],
+.week-coach form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .8rem;
+}
+
+.week-coach__messages {
+  max-height: min(40vh, 24rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: .96rem;
+  white-space: pre-wrap;
+}
+
+.week-coach__messages p { margin: .75rem 0 0; }
+.week-coach__messages strong { display: block; color: #93d9ff; font-size: .82rem; }
+.week-coach [role="alert"] { color: #ffc7b9; }
+
+.week-coach input {
+  flex: 1 1 9rem;
+  min-width: 0;
+  padding: .6rem .75rem;
+  min-height: 44px;
+  border-radius: .6rem;
+  background: #06111f;
+  color: white;
+  border: 1px solid #6480a3;
+  font: 400 1rem/1.4 var(--font-sans);
+}
+
+.week-coach input::placeholder { color: #acc0da; }

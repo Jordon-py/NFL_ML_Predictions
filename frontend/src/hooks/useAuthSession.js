@@ -45,7 +45,7 @@ export function useAuthSession() {
       return { ok: false, message: 'Enter a valid email address.' };
     }
     if (normalizedPassword.length < 6) {
-      return { ok: false, message: 'Enter a password with at least 6 characters.' };
+      return { ok: false, message: 'Enter a local passphrase with at least 6 characters.' };
     }
 
     // This is intentionally local-only session state until a real auth backend exists.

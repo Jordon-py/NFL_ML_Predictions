@@ -14,12 +14,13 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAuthSession } from './hooks/useAuthSession';
 import NavBar from './components/NavBar/NavBar';
-import { parseSlateLink } from './utils/slateLinks';
+import { parseSlateLink, slatePath } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
 const HistoryPage = lazy(() => import('./components/HistoryPage'));
@@ -60,6 +61,7 @@ function NotFoundPage({ isSignedIn }) {
 
 function PredictionAppRoutes({ authSession, onSignOut }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const linkedSlate = location.pathname === "/app" ? parseSlateLink(location.search) : null;
   const predictionState = usePredictionState(authSession, linkedSlate);
   const {
@@ -85,6 +87,15 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
     count,
   } = predictionState;
 
+  // A new address loads through the route. Retrying the same address only refreshes data.
+  function openSlate(season, round) {
+    const path = slatePath(season, round);
+    if (path === location.pathname + location.search) {
+      return loadScheduleForWeek(season, round);
+    }
+    navigate(path);
+  }
+
   return (
     <Routes>
       <Route
@@ -102,7 +113,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             scheduleError={scheduleError}
             current={current}
             health={health}
-            loadScheduleForWeek={loadScheduleForWeek}
+            loadScheduleForWeek={openSlate}
             setPrediction={setPrediction}
             setLoading={setLoading}
             setError={setError}

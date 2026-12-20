@@ -7,32 +7,7 @@
 // Notes: Prevents state drift between Dashboard and HistoryPage.
 // ==========================================
 
-/**
- * Central route-level state for the protected app shell.
- *
- * The hook owns the shared schedule, prediction maps, history, summary, logos,
- * health, and offseason slate context used by Dashboard and HistoryPage so
- * those screens cannot drift apart by maintaining duplicate copies.
- *
- * Data shapes:
- * - Schedule state is an array of normalized game rows keyed by season/week/team.
- * - History state is an array of flattened prediction records plus summary metrics.
- *
- * Important functions (line numbers last refreshed 2026-04-30):
- * - usePredictionState: around line 224
- * - refreshHistory: around line 258
- * - loadScheduleForWeek: around line 361
- *
- * Possible bugs:
- * - If /offseason/status points at a season/week with no rows, the dashboard can
- *   show a valid context with an empty slate.
- *
- * Enhancement ideas:
- * - Move season-context derivation into a small tested adapter.
- * - Let StatsPage consume this same hook instead of fetching separately.
- */
-
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   clearPredictionHistory,
   getHealthStatus as fetchHealth,
@@ -74,6 +49,7 @@ const INITIAL_HISTORY_SUMMARY = {
 };
 
 const toNumberOrNull = (value) => {
+  if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 };
@@ -253,7 +229,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const linkedWeek = linkedSlate?.week;
   const userId = authSession?.userId || "anonymous";
   const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
-  const [schedule, setSchedule] = useState([]);
+  const [rows, setRows] = useState([]);
   const [week, setWeek] = useState(null);
   const [predictions, setPredictions] = useState({});
   const [history, setHistory] = useState(() => {
@@ -265,12 +241,13 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const [currentKey, setCurrentKey] = useState("");
   const [health, setHealth] = useState(INITIAL_HEALTH);
   const [seasonContext, setSeasonContext] = useState(INITIAL_SEASON_CONTEXT);
-  const defaultOffseasonRef = useRef(null);
+  const requestId = useRef(0);
   const [scheduleLoading, setScheduleLoading] = useState(true);
   const [scheduleError, setScheduleError] = useState(null);
   const [loadingByKey, setLoadingByKey] = useState({});
   const [errorsByKey, setErrorsByKey] = useState({});
   const [teamMeta, setTeamMeta] = useState({});
+  const schedule = useMemo(() => applyTeamMeta(rows, teamMeta), [rows, teamMeta]);
 
   useEffect(() => {
     const stored = loadPredictionHistoryFromStorage(historyStorageKey);
@@ -299,70 +276,67 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     [userId]
   );
 
-  // 1. Initial Load: Schedule & History
+  // A week change should never reload account history or replace a recent prediction.
   useEffect(() => {
     let active = true;
-
-    const init = async () => {
-      setScheduleLoading(true);
-      setScheduleError(null);
-      const offseasonRes = await getOffseasonStatus();
-      const offseasonMode = Boolean(offseasonRes?.offseason_mode);
-      const offseasonSeason = toNumberOrNull(offseasonRes?.current_season) ?? new Date().getFullYear();
-      const offseasonWeek = toNumberOrNull(offseasonRes?.current_week) ?? 1;
-      if (active) defaultOffseasonRef.current = offseasonMode ? offseasonRes : null;
-
-      const [scheduleRes, historyRes, logosRes, summaryRes] = await Promise.allSettled([
-        linkedSeason != null && linkedWeek != null
-          ? getScheduleForWeek(linkedSeason, linkedWeek)
-          : offseasonMode ? getScheduleForWeek(offseasonSeason, offseasonWeek) : getNextWeekSchedule(),
-        getPredictionHistory(MAX_HISTORY_ENTRIES, userId),
-        getTeamLogos(),
-        getHistorySummary(userId),
-      ]);
-
+    Promise.allSettled([
+      getPredictionHistory(MAX_HISTORY_ENTRIES, userId),
+      getHistorySummary(userId),
+      getTeamLogos(),
+    ]).then(([past, summary, logos]) => {
       if (!active) return;
-
-      let scheduleRows = scheduleRes.status === "fulfilled" ? scheduleRes.value : [];
-      let nextSeasonContext = offseasonMode
-        ? buildOffseasonStatusContext(offseasonRes)
-        : await getSeasonContext(scheduleRows);
-      if (!active) return;
-      if (linkedSeason != null && linkedWeek != null) {
-        nextSeasonContext = { ...nextSeasonContext, current_season: linkedSeason, display_week: linkedWeek };
+      if (past.status === "fulfilled" && Array.isArray(past.value?.entries)) {
+        setHistory(past.value.entries.map(ensureHistoryEntry));
       }
+      if (summary.status === "fulfilled") setHistorySummary(summary.value || INITIAL_HISTORY_SUMMARY);
+      if (logos.status === "fulfilled") setTeamMeta(logos.value || {});
+    });
+    return () => { active = false; };
+  }, [userId]);
 
-      const normalized = normalizeSchedule(scheduleRows);
-      const teamMeta =
-        logosRes.status === "fulfilled" && logosRes.value && typeof logosRes.value === "object"
-          ? logosRes.value
-          : {};
-      const enriched = applyTeamMeta(normalized, teamMeta);
-      setSchedule(enriched);
-      setSeasonContext(nextSeasonContext);
-      setWeek(toNumberOrNull(enriched?.[0]?.week) ?? toNumberOrNull(nextSeasonContext?.display_week));
-      setTeamMeta(teamMeta);
-      setScheduleError(
-        scheduleRes.status === "rejected" ? scheduleRes.reason?.message ?? "Failed to load schedule" : null
-      );
+  const loadScheduleForWeek = useCallback(async (season, round) => {
+    const id = ++requestId.current;
+    setScheduleLoading(true);
+    setScheduleError(null);
+    const explicit = season != null && round != null;
+    try {
+      const status = explicit ? null : await getOffseasonStatus();
+      if (id !== requestId.current) return;
+      const offseason = status?.offseason_mode ? buildOffseasonStatusContext(status) : null;
+      const games = explicit
+        ? await getScheduleForWeek(season, round)
+        : offseason
+          ? await getScheduleForWeek(offseason.current_season, offseason.display_week)
+          : await getNextWeekSchedule();
+      if (id !== requestId.current) return;
+      const context = offseason || await getSeasonContext(games);
+      if (id !== requestId.current) return;
+      const normalized = normalizeSchedule(games);
+      const nextWeek = toNumberOrNull(round ?? normalized[0]?.week ?? context.display_week);
+      setRows(normalized);
+      setWeek(nextWeek);
+      setSeasonContext({
+        ...context,
+        current_season: season ?? normalized[0]?.season ?? context.current_season,
+        display_week: nextWeek,
+      });
+    } catch (error) {
+      if (id !== requestId.current) return;
+      setRows([]);
+      setWeek(round ?? null);
+      setSeasonContext({ ...INITIAL_SEASON_CONTEXT,
+        current_season: season ?? INITIAL_SEASON_CONTEXT.current_season, display_week: round ?? null });
+      setScheduleError(error?.message || "Failed to load schedule");
+    } finally {
+      if (id === requestId.current) setScheduleLoading(false);
+    }
+  }, []);
 
-      if (historyRes.status === "fulfilled") {
-        const entries = Array.isArray(historyRes.value?.entries)
-          ? historyRes.value.entries
-          : [];
-        setHistory(entries.map(ensureHistoryEntry));
-      }
-      if (summaryRes.status === "fulfilled") {
-        setHistorySummary(summaryRes.value || INITIAL_HISTORY_SUMMARY);
-      }
-      setScheduleLoading(false);
-    };
-
-    init();
-    return () => {
-      active = false;
-    };
-  }, [userId, linkedSeason, linkedWeek]);
+  // Invalidate late requests on Back, Forward, sign-out, or a new route.
+  useEffect(() => {
+    void loadScheduleForWeek(linkedSeason, linkedWeek);
+    return () => { requestId.current += 1; };
+  }, [linkedSeason, linkedWeek, loadScheduleForWeek]);
 
   // 2. Health Polling
   useEffect(() => {
@@ -389,53 +363,6 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
       console.warn("History persistence failed", err);
     }
   }, [history, historyStorageKey]);
-
-  const loadScheduleForWeek = useCallback(
-    async (seasonOverride, weekOverride) => {
-      setScheduleLoading(true);
-      setScheduleError(null);
-      try {
-        const isDefaultSlateRequest = seasonOverride == null && weekOverride == null;
-        const offseason = isDefaultSlateRequest ? defaultOffseasonRef.current : null;
-        const nextSeason = toNumberOrNull(offseason?.current_season);
-        const nextWeek = toNumberOrNull(offseason?.current_week) ?? 1;
-        const rows = await getScheduleForWeek(
-          offseason && nextSeason != null ? nextSeason : seasonOverride,
-          offseason && nextSeason != null ? nextWeek : weekOverride
-        );
-        const nextSeasonContext = !isDefaultSlateRequest ? null
-          : offseason ? buildOffseasonStatusContext(offseason) : await getSeasonContext(rows);
-
-        const normalized = normalizeSchedule(rows);
-        const enriched = applyTeamMeta(normalized, teamMeta);
-        const derivedWeek = toNumberOrNull(
-          weekOverride ?? normalized?.[0]?.week ?? nextSeasonContext?.display_week
-        );
-        const derivedSeason =
-          toNumberOrNull(seasonOverride ?? normalized?.[0]?.season ?? nextSeasonContext?.current_season) ||
-          seasonOverride ||
-          seasonContext?.current_season;
-        setSchedule(enriched);
-        setWeek(derivedWeek);
-        if (nextSeasonContext) {
-          setSeasonContext(nextSeasonContext);
-        } else {
-          setSeasonContext((prev) => ({
-            ...prev,
-            current_season: derivedSeason || prev.current_season,
-            display_week: derivedWeek ?? prev.display_week,
-          }));
-        }
-        return enriched;
-      } catch (error) {
-        setScheduleError(error?.message ?? "Failed to load schedule");
-        return Array.isArray(schedule) ? schedule : [];
-      } finally {
-        setScheduleLoading(false);
-      }
-    },
-    [schedule, seasonContext?.current_season, seasonContext?.display_week, seasonContext?.phase, teamMeta]
-  );
 
   const setLoading = useCallback((key, value) => {
     if (!key) return;

@@ -197,3 +197,39 @@ describe("usePredictionState", () => {
     expect(clientMocks.mockGetScheduleForWeek).toHaveBeenCalledWith(2026, 1);
   });
 });
+
+it("ignores a late schedule response and reuses history and logos across week changes", async () => {
+  vi.clearAllMocks();
+  let resolveFirst;
+  clientMocks.mockGetScheduleForWeek
+    .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }))
+    .mockResolvedValueOnce([{ season: 2026, week: 17, home_team: "BUF", away_team: "KC" }]);
+  const { result, rerender } = renderHook(
+    (week) => usePredictionState({ userId: "fan" }, { season: 2026, week }),
+    { initialProps: 16 }
+  );
+  rerender(17);
+  await waitFor(() => expect(result.current.week).toBe(17));
+  await act(async () => { resolveFirst([{ season: 2026, week: 16 }]); });
+  expect(result.current.schedule[0].week).toBe(17);
+  expect(result.current.schedule[0].home_logo).toContain("buf.png");
+  expect(clientMocks.mockGetPredictionHistory).toHaveBeenCalledTimes(1);
+  expect(clientMocks.mockGetTeamLogos).toHaveBeenCalledTimes(1);
+  expect(clientMocks.mockGetHistorySummary).toHaveBeenCalledTimes(1);
+});
+
+it("does not display old games under a new address when that schedule fails", async () => {
+  clientMocks.mockGetScheduleForWeek
+    .mockResolvedValueOnce([{ season: 2026, week: 16, home_team: "BUF", away_team: "KC" }])
+    .mockRejectedValueOnce(new Error("offline"));
+  const { result, rerender } = renderHook(
+    (week) => usePredictionState({ userId: "fan" }, { season: 2026, week }),
+    { initialProps: 16 }
+  );
+  await waitFor(() => expect(result.current.schedule).toHaveLength(1));
+  rerender(17);
+  await waitFor(() => expect(result.current.scheduleError).toBe("offline"));
+  expect(result.current.schedule).toEqual([]);
+  expect(result.current.week).toBe(17);
+  expect(result.current.scheduleLoading).toBe(false);
+});
