@@ -237,7 +237,7 @@ export default function Dashboard({
               <span>Season</span>
               <select
                 disabled={scheduleLoading}
-                value={selectedSeason}
+                value={scheduleLoading && linkedSlate ? linkedSlate.season : selectedSeason}
                 onChange={(event) => setSelectedSeason(Number(event.target.value))}
               >
                 {seasonOptions.map((seasonOption) => (
@@ -252,7 +252,7 @@ export default function Dashboard({
               <span>Week</span>
               <select
                 disabled={scheduleLoading}
-                value={selectedWeek}
+                value={scheduleLoading && linkedSlate ? linkedSlate.week : selectedWeek}
                 onChange={(event) => setSelectedWeek(Number(event.target.value))}
               >
                 {Array.from({ length: MAX_WEEK }, (_, index) => index + 1).map((weekOption) => (

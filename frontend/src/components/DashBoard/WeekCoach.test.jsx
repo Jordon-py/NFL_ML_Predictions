@@ -60,3 +60,43 @@ it("prevents duplicate submissions and retries a missing response without losing
   expect(screen.getAllByText("Explain the spread")).toHaveLength(1);
   expect(field().value).toBe("Another question");
 });
+
+it("ranks the same weekly forecasts two ways without sending a second request", async () => {
+  premiumChat.mockResolvedValueOnce({
+    reply: "Premium AI analysis is temporarily unavailable because all configured Ollama models failed.",
+    slate: { season: 2026, week: 16, game_count: 3 },
+    favorites: [
+      { matchup: "DAL @ PHI", predicted_winner: "PHI", projected_margin: 2.3, favorite_win_probability: .55 },
+      { matchup: "KC @ BUF", predicted_winner: "BUF", projected_margin: 6.1, favorite_win_probability: .75 },
+      { matchup: "LA @ SEA", predicted_winner: "LA", projected_margin: null, favorite_win_probability: 2 },
+    ],
+  });
+  render(<WeekCoach season={2026} week={16} userId="fan" />);
+  fireEvent.click(button("Ask AI Coach"));
+  fireEvent.click(button("Week favorites"));
+  await screen.findByText(/BUF 75.0% to win/);
+  fireEvent.click(button("Closest games"));
+  const answers = screen.getAllByText("Model forecasts").map((x) => x.parentElement.textContent);
+  expect(answers[0]).toMatch(/KC @ BUF.*DAL @ PHI/s);
+  expect(answers[1]).toMatch(/DAL @ PHI · 2.3 pt margin.*KC @ BUF/s);
+  expect(answers[1]).toContain("2 of 3 games");
+  expect(answers.join("")).not.toMatch(/Ollama|SEA/);
+  expect(premiumChat).toHaveBeenCalledTimes(1);
+});
+
+it("keeps server instructions out of the conversation and rejects a different week", async () => {
+  premiumChat.mockResolvedValueOnce({
+    reply: "Premium AI analysis is temporarily unavailable because all configured Ollama models failed.",
+  }).mockResolvedValueOnce({
+    reply: "Wrong week", slate: { season: 2026, week: 3 }, favorites: [],
+  });
+  render(<WeekCoach season={2026} week={16} userId="fan" />);
+  fireEvent.click(button("Ask AI Coach"));
+  fireEvent.change(field(), { target: { value: "What is a margin?" } });
+  fireEvent.click(button("Send"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Ollama/)).toBeNull();
+  fireEvent.click(button("Retry question"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Wrong week")).toBeNull();
+});

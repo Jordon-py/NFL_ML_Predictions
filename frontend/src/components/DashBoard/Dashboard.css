@@ -44,6 +44,7 @@
   color: white;
 }
 
+.dashboard__subtitle { text-wrap: balance; }
 .dashboard__subtitle,
 .dashboard__share {
   font-size: .92rem;

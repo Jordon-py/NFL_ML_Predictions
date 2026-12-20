@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { premiumChat } from "../../api/client.js";
+import { coachReply, shortcuts } from "./coachReplies.js";
 import "./WeekCoach.css";
-
-const suggestions = [
-  ["Week favorites", "Which teams are favorites on this slate, and why?"],
-  ["Closest games", "Which games on this slate have the smallest projected margins?"],
-];
 
 export default function WeekCoach({ season, week, userId }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState(null);
+  // The dashboard remounts this panel for each week and user.
+  const weeklyResult = useRef(null);
   const trigger = useRef(null);
   const field = useRef(null);
   const log = useRef(null);
@@ -31,20 +29,25 @@ export default function WeekCoach({ season, week, userId }) {
     trigger.current?.focus();
   }
 
-  async function ask(raw, retry = false) {
-    const message = raw.trim();
+  async function ask(request, retry = false) {
+    const { prompt: message, rank } = request;
     if (!message || pending) return;
-    setFailed("");
+    setFailed(null);
     setPending(true);
-    if (!retry) setMessages((items) => [...items, { author: "You", text: message }]);
+    if (!retry) setMessages((items) => [...items, { author: "You", text: request.label || message }]);
     try {
-      const result = await premiumChat(message, season, week, userId);
-      if (typeof result?.reply !== "string" || !result.reply.trim()) {
-        throw new Error("Missing coach reply");
+      const result = rank && weeklyResult.current
+        ? weeklyResult.current
+        : await premiumChat(message, season, week, userId);
+      const answer = coachReply(result, season, week, rank);
+      if (!answer) {
+        setFailed(request);
+        return;
       }
-      setMessages((items) => [...items, { author: "Coach", text: result.reply.trim() }]);
+      if (rank && result?.favorites?.length) weeklyResult.current = result;
+      setMessages((items) => [...items, answer]);
     } catch {
-      setFailed(message);
+      setFailed(request);
     } finally {
       setPending(false);
     }
@@ -61,9 +64,9 @@ export default function WeekCoach({ season, week, userId }) {
       <section id="coach-panel" hidden={!open} aria-labelledby="coach-title">
         <h2 id="coach-title">AI Coach · {season} Week {week}</h2>
         <div className="week-coach__suggestions">
-          {suggestions.map(([label, prompt]) => (
-            <button className="dashboard__btn" type="button" key={label}
-              disabled={pending} onClick={() => ask(prompt)}>{label}</button>
+          {shortcuts.map((shortcut) => (
+            <button className="dashboard__btn" type="button" key={shortcut.rank}
+              disabled={pending} onClick={() => ask(shortcut)}>{shortcut.label}</button>
           ))}
         </div>
         <div ref={log} className="week-coach__messages" role="log" aria-label="Coach conversation"
@@ -75,7 +78,9 @@ export default function WeekCoach({ season, week, userId }) {
         </div>
         {failed && (
           <div role="alert">
-            Coach couldn’t answer. Your forecasts are still available.
+            {failed.rank
+              ? "Weekly rankings are unavailable. You can still forecast individual games below."
+              : "AI commentary is unavailable. Try Week favorites or Closest games for model forecasts."}
             <button className="dashboard__btn" type="button" onClick={() => ask(failed, true)}>
               Retry question
             </button>
@@ -84,12 +89,12 @@ export default function WeekCoach({ season, week, userId }) {
         <form onSubmit={(event) => {
           event.preventDefault();
           if (!pending && question.trim()) {
-            void ask(question);
+            void ask({ prompt: question.trim() });
             setQuestion("");
           }
         }}>
           <input ref={field} value={question} maxLength={2000} aria-label="Ask the AI Coach"
-            placeholder="Ask about a matchup" onChange={(event) => setQuestion(event.target.value)} />
+            placeholder="Ask a question" onChange={(event) => setQuestion(event.target.value)} />
           <button className="dashboard__btn" type="submit" disabled={!question.trim() || pending}>
             Send
           </button>
