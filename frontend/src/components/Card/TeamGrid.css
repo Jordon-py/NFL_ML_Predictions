@@ -1,12 +1,4 @@
-/* =======================================================================
-   TeamGrid Layout + Game Card Styles
-   - Responsive grid for weekly games
-   - Modern, readable card layout
-   - Uses existing color tokens where possible
-   ======================================================================= */
-
 :root {
-  /* Keep your existing tokens; these are just examples */
   --c-brand-1: #0080ff;
   --c-brand-1-soft: lch(29.54% 44.53 284.62);
   --c-brand-2: #003264;
@@ -21,7 +13,7 @@
   --shadow-soft: 0 18px 40px rgba(6, 20, 52, 0.489);
 
   /* Layout Configuration */
-  --grid-gap: clamp(2.5rem, 3vw, 30px);
+  --grid-gap: clamp(.85rem, 2vw, 1.4rem);
   --card-min-width: 350px;
 }
 
@@ -37,9 +29,8 @@
 
 .team-grid__grid {
   width: 100%;
-  max-width: 1200px;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min-width)), 1fr));
   gap: var(--grid-gap);
   align-items: stretch;
 }
@@ -55,6 +46,7 @@
   background: var(--c-surface);
   border: 1px solid var(--c-border-strong);
   border-bottom: none;
+  box-sizing: border-box;
 }
 
 .team-grid__title {
@@ -70,6 +62,29 @@
   color: var(--c-text-muted-on-dark);
 }
 
+.team-grid__summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: .5rem .85rem;
+  max-width: 26rem;
+}
+
+.team-grid__summary progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: #2d415e;
+  accent-color: #51dbc1;
+}
+.team-grid__summary progress::-webkit-progress-bar { background: #2d415e; }
+.team-grid__summary progress::-webkit-progress-value { background: #51dbc1; }
+.team-grid__summary progress::-moz-progress-bar { background: #51dbc1; }
+
 .team-grid__actions {
   display: flex;
   align-items: center;
@@ -79,56 +94,41 @@
 }
 
 .team-grid__btn {
-  min-height: 42px;
-  border: 1px solid color-mix(in oklab, var(--c-brand-1, #0080ff) 46%, transparent);
-  border-radius: 999px;
-  padding: 0.55rem 0.95rem;
-  background:
-    linear-gradient(135deg, color-mix(in oklab, var(--c-brand-1, #0080ff) 24%, transparent), oklch(100% 0 0 / 0.06));
-  color: #f6fbff;
-  font-weight: 800;
+  min-height: 44px;
+  border: 1px solid #88cfff;
+  border-radius: 10px;
+  padding: .55rem .95rem;
+  background: #92dbff;
+  color: #04152b;
+  font: 700 .9rem/1.25 var(--font-sans);
   cursor: pointer;
-  transition:
-    transform 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
 }
 
-.team-grid__btn:hover:not(:disabled),
-.team-grid__btn:focus-visible {
-  transform: translateY(-1px);
-  border-color: color-mix(in oklab, var(--c-brand-1, #0080ff) 72%, white);
-  box-shadow: 0 12px 28px oklch(55% 0.16 254 / 0.24);
-  outline: none;
-}
-
-.team-grid__btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
+.team-grid__btn:hover:not(:disabled) { filter: brightness(1.12); }
+.team-grid__btn:focus-visible { outline: 3px solid #ffdc86; outline-offset: 2px; }
+.team-grid__btn:disabled { cursor: not-allowed; opacity: .58; }
 
 .team-grid__btn--ghost {
-  min-height: 38px;
-  padding-inline: 0.8rem;
-  background: oklch(100% 0 0 / 0.04);
-  border-color: color-mix(in oklab, var(--c-border-strong, #334155) 82%, transparent);
-  color: var(--c-ink-soft);
+  background: #12253b;
+  border-color: #496585;
+  color: #e0edfc;
 }
 
 .team-grid__tools {
-  width: 100%;
-  max-width: 1200px;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(180px, 240px) auto;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(11rem, 18%)) auto;
   align-items: end;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
-  padding: 0.8rem;
-  border: 1px solid color-mix(in oklab, var(--c-border-strong, #334155) 70%, transparent);
-  border-radius: var(--radius-card);
-  background:
-    linear-gradient(135deg, oklch(18% 0.05 254 / 0.78), oklch(8% 0.04 254 / 0.68));
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.07);
+  gap: .75rem;
+  margin-bottom: 1rem;
+  padding: .95rem 1rem 1rem;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: #081222;
+}
+
+.team-grid__tools, .team-grid__tools * {
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .team-grid__search,
@@ -144,23 +144,23 @@
 
 .team-grid__search input,
 .team-grid__filter select {
-  min-height: 42px;
+  min-height: 44px;
   width: 100%;
   border: 1px solid color-mix(in oklab, var(--c-border-strong, #334155) 76%, transparent);
-  border-radius: 12px;
-  background: oklch(4% 0.03 254 / 0.92);
+  border-radius: 10px;
+  background: #0d1e32;
   color: #f8fbff;
   padding: 0.6rem 0.75rem;
   font: inherit;
-  font-size: 0.92rem;
-  font-weight: 650;
+  font-size: 1rem;
+  font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   outline: none;
 }
 
 .team-grid__search input::placeholder {
-  color: color-mix(in oklab, var(--c-ink-soft, #93aed4) 72%, transparent);
+  color: #a0b2cb;
 }
 
 .team-grid__search input:focus-visible,
@@ -178,15 +178,11 @@
   display: grid;
   place-items: center;
   padding: 1.25rem;
-  color: var(--c-ink-soft);
-   background:
-    linear-gradient(180deg, lch(0% 0 0), lch(74.03% 40.02 271.38 / 0.403)),
-    lch(0% 0 0);
-  color: lch(95.47% 6.86 276.24);
+  background: #081222;
+  color: #e0edfc;
 }
 
 .team-grid__empty--filtered {
-  max-width: 1200px;
   min-height: 150px;
   justify-items: center;
   text-align: center;
@@ -213,296 +209,19 @@
   }
 }
 
-/* Medium Context (Tablet/Half-width) */
-@container team-grid (min-width: 481px) and (max-width: 1960px) {
-  .team-grid__grid {
-    grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width), 1fr));
-    flex-grow: 1;
-  }
+@container team-grid (max-width: 825px) {
+  .team-grid__tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-grid__search, .team-grid__tools .team-grid__btn { grid-column: 1 / -1; }
 }
 
-.game-card {
-  position: relative;
-  border-radius: var(--radius-card);
-  padding: 2rem; /* Adjusted from 4rem which seemed excessive for card content */
-
-  /* PRESERVED VISUAL STYLING */
-  background:
-    radial-gradient(circle at top, lch(78.86% 33.01 281.71 / 0.712), transparent 20%),
-    linear-gradient(145deg, lch(3.41% 21.45 286.68 / 0.724), lch(7.86% 22.89 282.19 / 0.327) 15%, lch(0% 0 0 / 0.792) 39%);
-  border: 1px solid var(--c-border-subtle);
-  box-shadow: var(--shadow-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  overflow: hidden;
-  transition:
-    transform 150ms ease-out,
-    box-shadow 150ms ease-out,
-    border-color 150ms ease-out;
-}
-
-/* Hover Effects */
-.game-card:hover {
-  transform: translateY(-7px);
-  box-shadow: 0 22px 50px lch(56.64% 70.07 284.62 / 0.58);
-  border-color: var(--c-brand-1); /* Fallback removed, relying on var */
-}
-
-.game-card::before {
-  content: "";
-  position: absolute;
-  inset: -20%;
-
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-  pointer-events: none;
-}
-
-.game-card:hover {
-  transform: translateY(-3px);
-  gap: 2rem;
-  box-shadow: 0 22px 50px lch(48.92% 86.75 292.13 / 0.58);
-  border-color: var(--c-brand-1-70, var(--c-brand-1));
-}
-
-.game-card:hover::before {
-  opacity: 1;
-}
-
-/* Card header */
-
-.game-card__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.75rem;
-  gap: 1.3rem;
-  color: var(--c-ink-soft);
-}
-
-.game-card__week {
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.game-card__kickoff {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Teams row */
-
-.game-card__teams {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0.3rem;
-  align-items: center;
-}
-
-.game-card__team {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.game-card__team--away .game-card__name {
-  text-align: right;
-}
-
-.game-card__team--home .game-card__name {
-  text-align: left;
-}
-
-.game-card__logo {
-  width: 50px;
-  height: 50px;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.8));
-}
-
-.game-card__label {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--c-ink-soft);
-}
-
-.game-card__name {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #f9fafb;
-}
-
-.game-card__vs {
-  font-size: 1.1rem;
-  color: var(--c-ink-soft);
-  font-weight: 600;
-}
-
-/* Venue */
-
-.game-card__venue {
-  font-size: 0.8rem;
-  color: var(--c-ink-soft);
-  text-align: center;
-  margin-top: 0.1rem;
-}
-
-/* Footer / prediction */
-
-.game-card__footer {
-  margin-top: 0.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.game-card__prediction {
-  font-size: 0.8rem;
-  color: #e5e7eb;
-}
-
-.game-card__prediction-label {
-  display: block;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--c-ink-soft);
-  margin-bottom: 0.1rem;
-}
-
-.game-card__prediction-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.game-card__prediction-team {
-  font-variant-numeric: tabular-nums;
-}
-
-.game-card__prediction--empty {
-  font-size: 0.8rem;
-  color: var(--c-ink-soft);
-}
-
-.game-card__prediction--loading {
-  font-size: 0.8rem;
-  color: var(--c-ink-soft);
-}
-
-/* Win probability */
-
-.game-card__winprob {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.game-card__winprob-label {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--c-ink-soft);
-}
-
-.game-card__winprob-value {
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-  color: #e5e7eb;
-}
-
-.game-card__winprob-bar {
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--c-border-subtle);
-  overflow: hidden;
-}
-
-.game-card__winprob-fill {
-  height: 100%;
-  border-radius: 999px;
-  background:
-    linear-gradient(180deg, lch(0% 0 0), lch(74.03% 40.02 271.38 / 0.403)),
-    lch(0% 0 0);
-}
-
-.game-card__error {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--c-ink-soft);
-}
-
-.game-card__reset {
-  align-self: flex-end;
-  background: transparent;
-  border: 1px solid var(--c-border-subtle);
-  color: #e5e7eb;
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.game-card__reset:hover {
-  border-color: var(--c-brand-1);
-}
-
-/* Responsive tweaks */
-
-/* Postseason Styles */
-
-.postseason-card {
-  border-color: var(--c-brand-1-soft);
-  background:
-    linear-gradient(180deg, lch(0% 0 0), lch(74.03% 40.02 271.38 / 0.403)),
-    lch(0% 0 0);
-}
-
-/* Ensure logos are visible */
-.team-logo-small {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-  margin-right: 8px;
-}
-
-@media (max-width: 600px) {
-  .team-grid {
-    padding-inline: 0.75rem;
-  }
-
-  .team-grid__header {
-    grid-template-columns: 1fr;
-  }
-
-  .team-grid__actions {
-    justify-content: flex-start;
-  }
-
-  .team-grid__tools {
-    grid-template-columns: 1fr;
-    border-radius: 14px;
-  }
-
-  .game-card {
-    padding-inline: 0.8rem;
-  }
-}
-
-.team-grid__grid { gap: clamp(.8rem, 2vw, 1.5rem); }
-.team-grid__tools {
-  box-sizing: border-box;
-  max-width: none;
-  background: #081222;
-  border: 1px solid var(--c-border-strong);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-}
-.team-grid__actions .team-grid__btn { min-height: 44px; }
-@media (max-width: 600px) {
-  .team-grid__header { grid-template-columns: 1fr; }
-  .team-grid__actions { justify-content: flex-start; }
+@container team-grid (max-width: 620px) {
+  .team-grid__header { grid-template-columns: minmax(0, 1fr); }
+  .team-grid__summary { max-width: none; }
   .team-grid__actions .team-grid__btn { flex: 1 1 auto; }
+  .team-grid__tools { padding: .8rem; gap: .6rem; }
+  .team-grid__filter select { padding-inline: .4rem; font-size: .9rem; }
+}
+
+@container team-grid (max-width: 347px) {
+  .team-grid__tools, .team-grid__summary { grid-template-columns: minmax(0, 1fr); }
 }

@@ -21,52 +21,7 @@ import React from 'react';
 import styles from './Card.module.css'; // CSS module styles
 import ForecastNotes from './ForecastNotes.jsx';
 
-/**
- * Local lookup of NFL team abbreviations - full team names.
- * This is intentionally defined at the module level so it is:
- * - shared by all Card instances
- * - not recreated on every render
- *
- * When the backend does not provide team names, we fall back to this map.
- */
-const NFL_TEAMS_MAP = {
-  ARI: 'Arizona Cardinals',
-  ATL: 'Atlanta Falcons',
-  BAL: 'Baltimore Ravens',
-  BUF: 'Buffalo Bills',
-  CAR: 'Carolina Panthers',
-  CHI: 'Chicago Bears',
-  CIN: 'Cincinnati Bengals',
-  CLE: 'Cleveland Browns',
-  DAL: 'Dallas Cowboys',
-  DEN: 'Denver Broncos',
-  DET: 'Detroit Lions',
-  GB: 'Green Bay Packers',
-  HOU: 'Houston Texans',
-  IND: 'Indianapolis Colts',
-  JAX: 'Jacksonville Jaguars',
-  KC: 'Kansas City Chiefs',
-  LA: 'Los Angeles Rams',
-  LV: 'Las Vegas Raiders',
-  LAC: 'Los Angeles Chargers',
-  LAR: 'Los Angeles Rams',
-  MIA: 'Miami Dolphins',
-  MIN: 'Minnesota Vikings',
-  NE: 'New England Patriots',
-  NO: 'New Orleans Saints',
-  NYG: 'New York Giants',
-  NYJ: 'New York Jets',
-  PHI: 'Philadelphia Eagles',
-  PIT: 'Pittsburgh Steelers',
-  SD: 'Los Angeles Chargers',
-  SF: 'San Francisco 49ers',
-  SEA: 'Seattle Seahawks',
-  STL: 'Los Angeles Rams',
-  TB: 'Tampa Bay Buccaneers',
-  TEN: 'Tennessee Titans',
-  WAS: 'Washington Commanders',
-  WSH: 'Washington Commanders',
-};
+import { kickoffTime, teamName } from '../../utils/matchupDisplay.js';
 
 const TEAM_CODE_ALIASES = {
   LA: 'LAR',
@@ -193,22 +148,8 @@ const buildCardClassNames = ({ hasPrediction, loading, error }) =>
     .filter(Boolean)
     .join(' ');
 
-/** Compute the human-readable kickoff time string. */
-const getKickoffDisplayTime = (kickoff) => {
-  if (!kickoff) return 'TBD';
-  const d = new Date(kickoff);
-  if (isNaN(d.getTime())) {
-    // Attempt to handle "YYYY-MM-DD HH:MM" format if raw Date fails
-    return kickoff;
-  }
-  return d.toLocaleString([], {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-};
+const gameDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const localTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 
 /**
  * Derive convenient flags and values from the prediction object.
@@ -306,6 +247,7 @@ export default function Card({
   loading = false,
   error,
   actualScore,
+  now = Date.now(),
   index = 0,
   onClick,
   onReset,
@@ -314,8 +256,8 @@ export default function Card({
 
   const awayTeam = matchup.away_team ?? '';
   const homeTeam = matchup.home_team ?? '';
-  const awayFullName = matchup.away_name ?? NFL_TEAMS_MAP[awayTeam] ?? awayTeam;
-  const homeFullName = matchup.home_name ?? NFL_TEAMS_MAP[homeTeam] ?? homeTeam;
+  const awayFullName = teamName(awayTeam, matchup.away_name);
+  const homeFullName = teamName(homeTeam, matchup.home_name);
   const awayLogo = matchup.away_logo;
   const homeLogo = matchup.home_logo;
   const awayColor = matchup.away_color;
@@ -325,11 +267,8 @@ export default function Card({
   const awayWordmark = matchup.away_wordmark;
   const homeWordmark = matchup.home_wordmark;
 
-  const kickoff = matchup.kickoff ? new Date(matchup.kickoff) : null;
-  const kickoffHasPassed = kickoff && kickoff.getTime() <= Date.now();
-  const kickoffDisplayTime = getKickoffDisplayTime(matchup.kickoff);
-  const kickoffDateTime =
-    kickoff && !Number.isNaN(kickoff.getTime()) ? kickoff.toISOString() : undefined;
+  const kickoff = kickoffTime(matchup.kickoff);
+  const kickoffHasPassed = kickoff != null && kickoff <= now;
 
   const { hasScoreDetails, homeScore, awayScore, homePct, awayPct } = derivePredictionMeta(prediction);
   const hasProbability = homePct != null || awayPct != null;
@@ -350,7 +289,7 @@ export default function Card({
 
   return (
     <article
-      className={cardClassName + (loading ? 'game-card--loading' : '') + (error ? 'game-card--error' : '')}
+      className={cardClassName}
       // @ts-ignore custom property used by some animations
       style={cardStyle}
       aria-busy={loading ? 'true' : undefined}
@@ -377,12 +316,12 @@ export default function Card({
           )}
 
           <div className={styles.kickoffRow}>
-            <time
-              className={styles.kickoffTime}
-              dateTime={kickoffDateTime}
-            >
-              {kickoffDisplayTime}
-            </time>
+            {kickoff != null ? (
+              <time className={styles.kickoffTime} dateTime={new Date(kickoff).toISOString()}>
+                <span>{gameDate.format(kickoff)}</span>
+                <strong>{localTime.format(kickoff)}</strong>
+              </time>
+            ) : <span>Kickoff TBD</span>}
             {kickoffHasPassed && <small>Kickoff passed</small>}
           </div>
         </header>
@@ -423,9 +362,9 @@ export default function Card({
           {loading ? (
             <div className={styles.actionPanel} role="status" aria-live="polite">
               <span className="game-card__prediction--loading">
-                <span className={styles.spinner} aria-label="Loading" /> Running model pipeline...
+                <span className={styles.spinner} aria-label="Loading" /> Calculating forecast…
               </span>
-              <span className={styles.actionHint}>Preparing score, winner probability, and confidence signals.</span>
+              <span className={styles.actionHint}>Checking scores and win chances.</span>
             </div>
           ) : error ? (
             <div className={`${styles.actionPanel} ${styles.errorPanel}`} role="alert">
