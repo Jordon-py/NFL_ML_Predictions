@@ -130,8 +130,8 @@ docs/
 reports/
 backend/reports/
 backend/metrics/
-backend/tests/
-tests/
+# Keep backend/tests for the pytest command in app.json (Heroku CI).
+/tests/
 **/*.ipynb
 **/*.map
 
