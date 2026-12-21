@@ -1,38 +1,43 @@
 {
-  "version": "matchup-v1",
+  "version": "matchup-v2",
+  "update_rate": 0.3,
   "through": 2025,
   "fit_games": 4363,
-  "calibration_games": 2227,
   "total": {
-    "intercept": 29.909636619529294,
+    "intercept": 38.40988165980759,
     "weights": {
-      "off_sum": 0.4984453112512562,
-      "allowed_sum": 0.5996191561288744,
-      "fast_off_sum": 0.16621481633193727,
-      "fast_allowed_sum": -0.07311121017728238,
-      "rest_sum": -0.05839998977539375,
-      "neutral": -1.1870192879776766,
-      "late": -0.2493559283791419,
-      "playoff": 0.0017232861837284494,
-      "strength_gap": 0.0032557695059601084,
-      "league": 0.6842730882831851
+      "off_sum": 0.04443099653563051,
+      "allowed_sum": 0.027519450837905357,
+      "fast_off_sum": 0.0781301320468923,
+      "fast_allowed_sum": 0.004130106221228256,
+      "rest_sum": -0.04758064158444068,
+      "neutral": -0.9645751088530551,
+      "late": 0.06727378210658728,
+      "playoff": 0.380996287303804,
+      "strength_gap": 0.0017949769624157085,
+      "league": 0.30972479748348797,
+      "prior_total_sum": 0.8238158081049443
     },
-    "line_share": 0.7
+    "line_share": 0.7,
+    "anchor_share": 0.8412704546640912
   },
   "margin": {
-    "intercept": 1.9231729759917797,
+    "intercept": 1.9675280181764143,
     "weights": {
-      "off_edge": 0.6416946894132127,
-      "def_edge": 0.46071207112726514,
-      "fast_off_edge": 0.1058436998639761,
-      "fast_def_edge": 0.14350408857370558,
-      "rest_edge": 0.13650716456901194,
-      "neutral": -1.0437398661117754,
-      "elo_edge": 0.018170003948351204,
-      "playoff": 1.3803421561482256
+      "off_edge": 0.1359356065615557,
+      "def_edge": 0.10386663780235919,
+      "fast_off_edge": 0.10153970897848741,
+      "fast_def_edge": 0.09838707516378342,
+      "rest_edge": 0.09798335420092424,
+      "neutral": -0.617913687721606,
+      "elo_edge": 0.005314152600098365,
+      "playoff": 0.9155246856612126,
+      "prior_margin_edge": 0.7199785281866067
     },
-    "line_share": 0.7
+    "line_share": 0.7,
+    "anchor_share": 0.6534586666163527
   },
-  "logit_slope": 0.1485339415081028,
-  "training_sha256": "f00c43dbf42ace79e878ff2f3adc777e79aeec91f0aff5c4e2ab527a0329b755"
+  "calibration_games": 2227,
+  "logit_slope": 0.14766931870069075,
+  "training_sha256": "21f7b90041b73baf74162d49d9d3aaa7447b47ae417f7e3161963d8047fbcf6c"
 }

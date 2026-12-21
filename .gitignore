@@ -154,6 +154,10 @@ backend/*/models/
 
 ## Curated production model bundle
 !backend/models/
+!backend/models/matchup_scores.json
+!backend/models/matchup_scores_v1.json
+!docs/matchup-validation.json
+!docs/matchup-week16.json
 !backend/models/metadata.json
 !backend/models/home_model.joblib
 !backend/models/away_model.joblib
