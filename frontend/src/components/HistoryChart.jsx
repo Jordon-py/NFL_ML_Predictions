@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { showScore } from "../utils/matchupDisplay.js";
+import { gameMatchesSearch, showScore } from "../utils/matchupDisplay.js";
 
 const PAGE_SIZE = 12;
+const savedTime = new Intl.DateTimeFormat(undefined, {
+  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+});
 
 function toDateOrNull(value) {
   if (value == null) return null;
@@ -70,6 +73,7 @@ function normalizeHistoryRow(event, index) {
     id: `${event?.game_id || buildGameLabel(event, index)}-${event?.ts || event?.timestamp || ""}-${index}`,
     timestamp: toDateOrNull(event?.ts || event?.timestamp || event?.time || null),
     label: buildGameLabel(event, index),
+    game: event ?? {},
     kind: event?.kind,
     matchup: buildReadableMatchup(event),
     predictedHome,
@@ -101,10 +105,17 @@ function SummaryTile({ label, value, detail }) {
 
 export default function HistoryChart({ history = [], summary = null }) {
   const [filter, setFilter] = useState("all");
+  const search = useRef(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortConfig, setSortConfig] = useState({ key: "date", direction: "desc" });
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const historyItems = Array.isArray(history) ? history : [];
+
+  const clearSearch = () => {
+    setSearchQuery("");
+    setVisibleCount(PAGE_SIZE);
+    search.current?.focus();
+  };
 
   const rows = useMemo(
     () => historyItems.map((event, index) => normalizeHistoryRow(event, index)),
@@ -113,16 +124,16 @@ export default function HistoryChart({ history = [], summary = null }) {
 
   const filteredAndSortedRows = useMemo(() => {
     let result = rows;
-    
+
     // Status Filter
     if (filter === "resolved") result = result.filter((row) => row.resolved);
     if (filter === "pending") result = result.filter((row) => !row.resolved);
-    
+
     // Search Filter
     if (searchQuery.trim() !== "") {
       const q = searchQuery.trim().toLowerCase();
-      result = result.filter(row => 
-        row.label.toLowerCase().includes(q)
+      result = result.filter((row) =>
+        gameMatchesSearch(row.game, q) || row.label.toLowerCase().includes(q)
       );
     }
 
@@ -148,8 +159,6 @@ export default function HistoryChart({ history = [], summary = null }) {
   }, [filter, searchQuery, sortConfig, rows]);
 
   const displayRows = filteredAndSortedRows.slice(0, visibleCount);
-  const mostRecent = rows.reduce((latest, row) =>
-    row.timestamp && (!latest || row.timestamp > latest) ? row.timestamp : latest, null);
   const resolvedCount =
     typeof summary?.resolved_games === "number"
       ? summary.resolved_games
@@ -161,11 +170,6 @@ export default function HistoryChart({ history = [], summary = null }) {
     typeof summary?.avg_abs_spread_error === "number"
       ? `${summary.avg_abs_spread_error.toFixed(1)} pts`
       : "n/a";
-  const analysisNote =
-    resolvedCount > 0
-      ? "Compare your forecasts with the final scores below."
-      : "Check back after the games to compare your forecasts with the final scores.";
-
   if (rows.length === 0) {
     return (
       <section className="history-chart">
@@ -189,31 +193,31 @@ export default function HistoryChart({ history = [], summary = null }) {
       <header className="history-chart__header">
         <div>
           <h1>Prediction history</h1>
-          <small>
-            {totalPredictions} saved
-            {mostRecent ? ` • last: ${mostRecent.toLocaleString()}` : ""}
-          </small>
+          <small>{totalPredictions} saved · Scores shown away first</small>
         </div>
-        <p className="history-chart__insight">{analysisNote}</p>
       </header>
 
       <section className="history-chart__summary" aria-label="History summary">
-        <SummaryTile label="Resolved" value={resolvedCount} detail="Games with final scores" />
-        <SummaryTile label="Win rate" value={winRate} detail="Correct winner calls" />
-        <SummaryTile label="Spread error" value={avgSpreadError} detail="Average absolute margin miss" />
+        <SummaryTile label="Resolved" value={resolvedCount} detail="Final scores" />
+        <SummaryTile label="Win rate" value={winRate} detail="Correct picks" />
+        <SummaryTile label="Spread error" value={avgSpreadError} detail="Avg. margin miss" />
         <SummaryTile
           label="Confidence"
           value={formatPercent(summary?.avg_confidence ?? null)}
-          detail="Average top-side probability"
+          detail="Avg. win chance"
         />
       </section>
 
       <div className="history-chart__toolbar">
         <div className="history-chart__search">
           <div className="history-chart__searchWrapper">
-            <input 
-              type="text" 
-              placeholder="Search by team (e.g. KC, BUF)" 
+            <input
+              ref={search}
+              type="text"
+              placeholder="Team, matchup or week (W16)"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") clearSearch();
+              }}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -223,13 +227,10 @@ export default function HistoryChart({ history = [], summary = null }) {
               aria-label="Search predictions by team"
             />
             {searchQuery && (
-              <button 
-                type="button" 
-                className="history-chart__clearSearch" 
-                onClick={() => {
-                  setSearchQuery("");
-                  setVisibleCount(PAGE_SIZE);
-                }}
+              <button
+                type="button"
+                className="history-chart__clearSearch"
+                onClick={clearSearch}
                 aria-label="Clear search"
               >
                 ✕
@@ -239,7 +240,7 @@ export default function HistoryChart({ history = [], summary = null }) {
         </div>
 
         <div className="history-chart__controls">
-          <select 
+          <select
             className="history-chart__sortSelect"
             value={`${sortConfig.key}-${sortConfig.direction}`}
             onChange={(e) => {
@@ -296,67 +297,56 @@ export default function HistoryChart({ history = [], summary = null }) {
           const confidencePercent =
             typeof row.confidence === "number" ? Math.round(row.confidence * 100) : null;
           return (
-            <article key={row.id} className="history-card" title={row.label}>
+            <article key={row.id} className="history-card" aria-label={row.label}>
               <div className="history-card__header">
-                <span className="history-card__date">{row.timestamp ? row.timestamp.toLocaleString() : "No timestamp"}</span>
+                <div>
+                  {row.matchup.meta && <span className="history-card__meta">{row.matchup.meta}</span>}
+                  <h2>{row.matchup.away} <span>@</span> {row.matchup.home}</h2>
+                </div>
                 <span className={`history-card__badge history-card__badge--${resultLabel.toLowerCase()}`}>
                   {resultLabel}
                 </span>
               </div>
 
-              <div className="history-card__matchup">
-                <span className="history-card__team">{row.matchup.away}</span>
-                <span className="history-card__at">@</span>
-                <span className="history-card__team">{row.matchup.home}</span>
-              </div>
-              <span className="history-card__meta">{row.matchup.meta}</span>
-              <span className="history-card__compactLabel">{row.label}</span>
-
-              <div className="history-card__takeaway">
-                <span>Projected winner</span>
-                <strong>{predictedWinner}</strong>
-                {confidencePercent != null ? (
-                  <div className="history-card__confidenceTrack" aria-label={`Confidence ${confidencePercent}%`}>
-                    <span style={{ width: `${confidencePercent}%` }} />
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="history-card__stats">
-                <div className="history-card__statRow">
-                  <span className="history-card__statLabel">Prediction</span>
-                  <span className="history-card__statValue">{showScore(row.predictedAway)} – {showScore(row.predictedHome)}</span>
+              <dl className="history-card__scores">
+                <div>
+                  <dt>Prediction</dt>
+                  <dd>{showScore(row.predictedAway)} – {showScore(row.predictedHome)}</dd>
                 </div>
-                <div className="history-card__statRow">
-                  <span className="history-card__statLabel">Final</span>
-                  <span className="history-card__statValue">{row.resolved ? `${row.actualAway} – ${row.actualHome}` : "Pending"}</span>
+                <div>
+                  <dt>Final</dt>
+                  <dd>{row.resolved ? `${row.actualAway} – ${row.actualHome}` : "—"}</dd>
                 </div>
-                <div className="history-card__statRow">
-                  <span className="history-card__statLabel">Confidence</span>
-                  <span className="history-card__statValue">{formatPercent(row.confidence)}</span>
-                </div>
-                <div className="history-card__statRow">
-                  <span className="history-card__statLabel">Margin miss</span>
-                  <span className="history-card__statValue">{marginMiss}</span>
-                </div>
-                <div className="history-card__statRow">
-                  <span className="history-card__statLabel">Total miss</span>
-                  <span className="history-card__statValue">{row.totalMiss != null ? `${row.totalMiss.toFixed(1)} pts` : "n/a"}</span>
-                </div>
-              </div>
+              </dl>
+              {row.predictedHomeWins != null && (
+                <p className="history-card__pick">
+                  Projected winner <strong>{predictedWinner}{confidencePercent != null ? ` · ${confidencePercent}%` : ""}</strong>
+                </p>
+              )}
+              {row.resolved && row.totalMiss != null && (
+                <details className="history-card__details">
+                  <summary>Score details</summary>
+                  <dl>
+                    <div><dt>Margin miss</dt><dd>{marginMiss}</dd></div>
+                    <div><dt>Total miss</dt><dd>{row.totalMiss.toFixed(1)} pts</dd></div>
+                  </dl>
+                </details>
+              )}
+              {row.timestamp && <time className="history-card__date" dateTime={row.timestamp.toISOString()}>
+                Saved {savedTime.format(row.timestamp)}
+              </time>}
             </article>
           );
         })}
         {displayRows.length === 0 && (
           <div className="history-chart__noResults">
             <strong>No matching predictions.</strong>
-            <p>Try a different team code, clear search, or switch the result filter.</p>
+            <p>Try a team name or code, or clear your filters.</p>
             <button
               type="button"
               className="history-chart__moreButton"
               onClick={() => {
-                setSearchQuery("");
-                setVisibleCount(PAGE_SIZE);
+                clearSearch();
                 setFilter("all");
               }}
             >

@@ -2,7 +2,8 @@
   min-width: 0;
   position: relative;
   isolation: isolate;
-  padding: 1.05rem;
+  padding: .9rem 1rem .85rem;
+  container: matchup / inline-size;
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid #314967;
@@ -12,8 +13,6 @@
   transition: border-color 150ms ease;
   --home-color: var(--lch-primary);
   --away-color: var(--lch-accent);
-  --home-color-2: var(--home-color);
-  --away-color-2: var(--away-color);
 }
 
 .card:hover, .card:focus-within { border-color: #7fbde5; }
@@ -24,8 +23,7 @@ div.cardInner {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  height: 100%;
+  gap: .5rem;
 }
 
 .head {
@@ -98,227 +96,95 @@ div.cardInner {
 
 .kickoffTime strong { color: #a2e1ff; }
 
-.teamRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: .9rem;
-  position: relative;
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.gameCard {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .55rem;
-  padding: .85rem .45rem;
-  border-radius: 12px;
-  border-top: 3px solid color-mix(in oklab, var(--team-primary, #547fae) 72%, white);
-  background: color-mix(in oklab, var(--team-primary, #547fae) 17%, #0e1e33);
-  text-align: center;
+.scoreboard {
+  border-collapse: collapse;
+  width: 100%;
+  font: 600 .96rem/1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
-
+.scoreboard th, .scoreboard td { padding: .65rem 0; text-align: right; }
+.scoreboard th:first-child { text-align: left; }
+.scoreboard :is(th, td):not(:first-child) { width: 3.65rem; white-space: nowrap; }
+.scoreboard thead th, .teamMeta {
+  font: 700 .7rem/1.3 var(--font-sans);
+  letter-spacing: .08em;
+  color: #a8bed9;
+  text-transform: uppercase;
+}
+.scoreboard thead th { padding: .25rem 0 0; }
+.scoreboard tbody tr + tr { border-top: 1px solid #293e55; }
+.team { display: flex; align-items: center; gap: .75rem; }
+.teamName { display: block; overflow-wrap: anywhere; }
+.teamMeta { display: flex; gap: .45rem; margin-bottom: .18rem; }
+.teamMeta span { color: #d2eaff; }
 .logoFrame {
   display: grid;
   place-items: center;
-  width: 78px;
-  height: 78px;
-  border-radius: 23px;
-  border: 1.5px solid color-mix(in oklab, var(--team-primary, var(--c-brand-1, #54ade8)) 26%, transparent);
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in oklab, var(--team-primary, var(--c-brand-1, #54ade8)) 16%, transparent),
-      color-mix(in oklab, var(--team-secondary, var(--team-primary, var(--c-brand-1, #54ade8))) 10%, transparent)
-    ),
-    oklch(0% 0 0 / 0.22);
-  box-shadow:
-    inset 0 1px 0 oklch(100% 0 0 / 0.08),
-    0 10px 24px oklch(0% 0 0 / 0.24);
+  flex: none;
+  width: 3rem;
+  aspect-ratio: 1;
+  border-radius: 13px;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--team-color, #38678d) 60%, #517393), #0a1522);
+  border: 1px solid #ffffff26;
 }
-
-.gameCardLogo {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 14px oklch(0% 0 0 / 0.34));
-}
-
-.logoFallback {
-  display: inline-flex;
+.gameCardLogo { width: 86%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 2px 3px #0005); }
+.logoFallback { font-size: .74rem; }
+.scoreboard td { color: #c3d5e9; }
+.scoreboard .points { color: white; font-weight: 750; font-size: 1.72rem; }
+.favorite { color: #6aebcd; }
+.gameCardFooter { overflow-wrap: anywhere; }
+.gameCardFooter small { color: #abc3de; }
+.summary {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 16px;
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in oklab, var(--team-primary, var(--c-brand-1, #54ade8)) 54%, black 24%),
-      color-mix(in oklab, var(--team-secondary, var(--team-primary, var(--c-brand-1, #54ade8))) 46%, black 30%)
-    );
-  color: #f8fbff;
-  font-family: var(--font-tech);
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.teamMetaRow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
+  justify-content: space-between;
   flex-wrap: wrap;
+  border-top: 1px solid #334962;
+  color: #c5d8ed;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
 }
-
-.gameCardLabel {
-  font-size: 0.7rem;
-  color: var(--c-text-muted-on-dark, #c9d3e0);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-}
-
-.teamCodePill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.16rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--team-primary, var(--c-brand-1, #54ade8)) 35%, transparent);
-  border: 1px solid color-mix(in oklab, var(--team-primary, var(--c-brand-1, #54ade8)) 26%, transparent);
-  color: var(--c-text-on-dark, #dae6f6);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.gameCardName {
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #fff;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.vs {
-  display: grid;
-  place-content: center;
-  position: absolute;
-  left: 50%;
-  top: 3.5rem;
-  transform: translate(-50%, -50%);
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: #081527;
-  border: 1px solid #3d5875;
-  color: #c9dbef;
-  font: 800 .68rem/1 var(--font-sans);
-}
-
-.gameCardFooter {
-  position: relative;
-  margin-top: auto;
-  padding-top: 0.8rem;
-  border-top: 1px solid color-mix(in oklab, var(--c-brand-1, #54ade8) 18%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.actionPanel {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.85rem;
-  border: 1px solid color-mix(in oklab, var(--c-brand-1, #54ade8) 18%, transparent);
-  border-radius: 14px;
-  background:
-    radial-gradient(circle at top right, color-mix(in oklab, var(--c-brand-1, #54ade8) 16%, transparent), transparent 54%),
-    oklch(0% 0 0 / 0.26);
-}
-
-.actionPanel strong {
-  display: block;
-  margin-bottom: 0.18rem;
-  color: var(--c-text-on-dark, #dae6f6);
-  font-size: 0.95rem;
-}
-
-.actionPanel span {
-  color: var(--c-text-muted-on-dark, #c9d3e0);
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.actionHint {
-  display: block;
-}
-
-.errorPanel {
-  border-color: color-mix(in oklab, var(--c-danger, #df1b05) 48%, transparent);
-  background:
-    radial-gradient(circle at top right, color-mix(in oklab, var(--c-danger, #df1b05) 16%, transparent), transparent 56%),
-    oklch(0% 0 0 / 0.26);
-}
-
-.predictButton {
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid color-mix(in oklab, var(--c-brand-1, #54ade8) 42%, white 8%);
-  border-radius: 10px;
-  background: #193b60;
-  color: #f2f8ff;
-  font: 700 .95rem/1.3 var(--font-sans);
-  cursor: pointer;
-  transition:
-    transform 160ms ease,
-    border-color 160ms ease,
-    filter 160ms ease;
-}
-
-.predictButton:hover:not(:disabled),
-.predictButton:focus-visible {
-  transform: translateY(-1px);
-  border-color: color-mix(in oklab, var(--c-brand-1, #54ade8) 66%, white 16%);
-  filter: brightness(1.08);
-  outline: none;
-}
-
-.predictButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.predictionBody {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
+.summary strong { padding-left: .35rem; color: #fff; }
 .resetButton {
-  align-self: flex-end;
-  padding: 0.32rem 0.7rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--c-brand-1, #54ade8) 28%, transparent);
-  background: oklch(100% 0 0 / 0.04);
-  color: var(--c-text-on-dark, #dae6f6);
-  font-size: 0.78rem;
-  font-weight: 700;
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: #a9dfff;
+  font: 600 .88rem var(--font-sans);
+  min-height: 44px;
+  padding: .45rem;
   cursor: pointer;
-  transition:
-    transform 150ms ease,
-    border-color 150ms ease,
-    background-color 150ms ease;
 }
-
-.resetButton:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in oklab, var(--c-brand-1, #54ade8) 48%, white 8%);
-  background: color-mix(in oklab, var(--c-brand-1, #54ade8) 12%, transparent);
+.resetButton:hover { text-decoration: underline; }
+.actionPanel { display: grid; gap: .55rem; font-size: .89rem; color: #cfdeef; }
+.errorPanel { color: #ffc6b3; }
+.predictButton {
+  min-height: 46px;
+  cursor: pointer;
+  border: 1px solid #437ca8;
+  border-radius: .7rem;
+  background: #163958;
+  color: #e8f6ff;
+  font: 700 .91rem/1.3 var(--font-sans);
+}
+.predictButton:hover:not(:disabled) { background: #224f75; }
+.predictButton:disabled { opacity: .6; cursor: not-allowed; }
+.card :focus-visible { outline: 3px solid #ffdc86; outline-offset: 2px; }
+@container matchup (max-width: 322px) {
+  .team { gap: .48rem; }
+  .logoFrame { width: 2.45rem; }
+  .teamName { font-size: .88rem; }
+  .scoreboard :is(th, td):not(:first-child) { width: 3rem; }
+  .scoreboard .points { font-size: 1.45rem; }
 }
 
 .spinner {
@@ -367,41 +233,6 @@ div.cardInner {
   box-shadow: inset 0 3px #50d6b8;
 }
 
-@media (max-width: 680px) {
-  .card {
-    padding: 0.9rem;
-  }
-
-  .teamRow {
-    gap: 0.6rem;
-  }
-
-  .gameCard {
-    padding: .7rem .4rem;
-  }
-
-  .logoFrame {
-    width: 68px;
-    height: 68px;
-  }
-
-  .gameCardLogo,
-  .logoFallback {
-    width: 50px;
-    height: 50px;
-  }
-
-  .gameCardName {
-    font-size: 0.92rem;
-  }
-
-  .vs {
-    width: 28px;
-    height: 28px;
-    top: 3rem;
-  }
-}
-
 .premiumButton {
   display: inline-flex;
   align-items: center;
@@ -434,40 +265,18 @@ div.cardInner {
   cursor: wait;
 }
 
-.forecastSummary {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-.forecastSummary > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  padding-block: 0.35rem;
-}
-
-.forecastSummary dt,
-.notesHint {
-  color: var(--c-text-muted-on-dark);
-}
-
-.forecastSummary dd {
-  margin: 0;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 .forecastNotes {
   border-top: 1px solid oklch(100% 0 0 / 0.15);
-  padding-top: 0.55rem;
+  margin-bottom: -.4rem;
 }
 
 .forecastNotes summary {
   cursor: pointer;
-  min-height: 32px;
+  min-height: 44px;
+  padding-top: .65rem;
+  color: #a9dfff;
+  font-size: .9rem;
+  font-weight: 600;
 }
 
 .notesHint,
@@ -479,4 +288,9 @@ div.cardInner {
 .notesText {
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.notesHint { color: #abc3de; font-size: .9rem; }
+@media (prefers-reduced-motion: reduce) {
+  .card, .premiumButton { transition: none; }
+  .spinner { animation: none; }
 }

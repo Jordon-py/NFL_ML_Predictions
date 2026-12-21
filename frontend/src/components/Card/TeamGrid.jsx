@@ -1,7 +1,7 @@
 // File: frontend/src/components/Card/TeamGrid.jsx
 // Renders the weekly schedule grid, local slate filters, and delegates prediction actions to its parent.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Card from './Card.jsx';
 import {
   buildMatchupKey,
@@ -17,6 +17,26 @@ const STATUS_FILTERS = [
   { value: 'predicted', label: 'Predicted' },
   { value: 'error', label: 'Needs retry' },
 ];
+
+const GAME_ORDERS = {
+  schedule: 'Schedule order',
+  close: 'Closest scores',
+  total: 'Highest total',
+  confidence: 'Highest win chance',
+};
+
+// Use raw forecasts for ranking. Incomplete entries stay last in schedule order.
+function rankValue(forecast, order) {
+  if (!forecast) return null;
+  if (order === 'confidence') {
+    const chances = [forecast.away_win_probability, forecast.home_win_probability]
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 1);
+    return chances.length ? Math.max(...chances) : null;
+  }
+  const { away_score: away, home_score: home } = forecast;
+  if (!Number.isFinite(away) || !Number.isFinite(home)) return null;
+  return order === 'close' ? -Math.abs(away - home) : away + home;
+}
 
 // One timer for the whole week. Keep both cards and filters current at kickoff.
 function useKickoffClock(games) {
@@ -75,6 +95,11 @@ export default function TeamGrid({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [kickoffFilter, setKickoffFilter] = useState('all');
+  const [order, setOrder] = useState('schedule');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const filtersButton = useRef(null);
+  const search = useRef(null);
   const safeGames = Array.isArray(games) ? games : [];
   const now = useKickoffClock(safeGames);
   const rows = safeGames.map((game) => ({
@@ -89,12 +114,33 @@ export default function TeamGrid({
     (statusFilter === 'all' || statusFilter === status) &&
     gameMatchesSearch(game, searchQuery)
   );
+  if (order !== 'schedule') {
+    // filter() produced a fresh list, so the parent schedule is never reordered.
+    visible.sort((a, b) => {
+      const first = rankValue(predictions?.[buildMatchupKey(a.game)], order);
+      const second = rankValue(predictions?.[buildMatchupKey(b.game)], order);
+      if (first == null) return second == null ? 0 : 1;
+      return second == null ? -1 : second - first;
+    });
+  }
   const filteredGames = visible.map(({ game }) => game);
   const visiblePending = visible.filter(({ status }) => status === 'open').map(({ game }) => game);
   const retryableGames = visible.filter(({ status, game }) =>
     status === 'error' && !predictions?.[buildMatchupKey(game)]
   ).map(({ game }) => game);
-  const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== 'all' || kickoffFilter !== 'all';
+  const activeFilters = [
+    statusFilter !== 'all' && STATUS_FILTERS.find(({ value }) => value === statusFilter)?.label,
+    kickoffFilter !== 'all' && { upcoming: 'Upcoming', past: 'Kickoff passed', unknown: 'Time TBD' }[kickoffFilter],
+  ].filter(Boolean);
+  const hasActiveFilters = Boolean(searchQuery.trim()) || activeFilters.length > 0;
+  const sortLabel = order !== 'schedule' ? GAME_ORDERS[order] : '';
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setKickoffFilter('all');
+    setOrder('schedule');
+    search.current?.focus();
+  };
 
   const safeWeek = week ?? getGameWeek(safeGames[0]) ?? '—';
 
@@ -139,93 +185,113 @@ export default function TeamGrid({
       aria-label={`NFL Week ${safeWeek}`}
       data-week={safeWeek}
     >
-      <header className="team-grid__header">
-        <div className="team-grid__summary">
-          <h2 className="team-grid__title">Matchups</h2>
-          <p className="team-grid__subtitle" aria-live="polite">
-            {predictedCount} of {safeGames.length} predicted
-            {runningCount > 0 && ` · ${runningCount} running`}
-            {hasActiveFilters && ` · ${filteredGames.length} shown`}
-          </p>
-          <progress aria-label="Weekly predictions completed" value={predictedCount} max={safeGames.length} />
-        </div>
-        <div className="team-grid__actions">
-          {retryableGames.length > 0 && (
+      <div className="team-grid__toolbar">
+        <header className="team-grid__header">
+          <div className="team-grid__summary">
+            <h2 className="team-grid__title">Matchups</h2>
+            <p className="team-grid__subtitle" aria-live="polite">
+              {predictedCount} of {safeGames.length} predicted
+              {runningCount > 0 && ` · ${runningCount} running`}
+              {hasActiveFilters && ` · ${filteredGames.length} shown`}
+            </p>
+            <progress aria-label="Weekly predictions completed" value={predictedCount} max={safeGames.length} />
+          </div>
+          <div className="team-grid__actions">
+            {retryableGames.length > 0 && (
+              <button
+                type="button"
+                className="team-grid__btn team-grid__btn--ghost"
+                disabled={isBulkLoading || typeof onPredictAll !== 'function'}
+                onClick={() => onPredictAll?.(retryableGames.map(normalizeMatchup))}
+              >
+                Retry {retryableGames.length} failed
+              </button>
+            )}
             <button
               type="button"
-              className="team-grid__btn team-grid__btn--ghost"
-              disabled={isBulkLoading || typeof onPredictAll !== 'function'}
-              onClick={() => onPredictAll?.(retryableGames.map(normalizeMatchup))}
+              className="team-grid__btn"
+              onClick={() => onPredictAll?.(visiblePending.map(normalizeMatchup))}
+              disabled={isBulkLoading || !visiblePending.length || typeof onPredictAll !== 'function'}
+              aria-busy={isBulkLoading}
             >
-              Retry {retryableGames.length} failed
+              {isBulkLoading ? 'Predicting…' : hasActiveFilters ? 'Predict visible' : 'Predict remaining'}
             </button>
-          )}
-          <button
-            type="button"
-            className="team-grid__btn"
-            onClick={() => onPredictAll?.(visiblePending.map(normalizeMatchup))}
-            disabled={isBulkLoading || !visiblePending.length || typeof onPredictAll !== 'function'}
-            aria-busy={isBulkLoading}
-          >
-            {isBulkLoading ? 'Predicting…' : hasActiveFilters ? 'Predict visible' : 'Predict remaining'}
-          </button>
-        </div>
-      </header>
+          </div>
+        </header>
 
-      <div className="team-grid__tools" aria-label="Slate filters">
-        <label className="team-grid__search">
-          <span>Search teams</span>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+        <div className="team-grid__tools" aria-label="Slate filters">
+          <label className="team-grid__search">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+            </svg>
+            <input
+              ref={search} type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setSearchQuery('');
+              }}
+              placeholder="Team or stadium"
+              aria-label="Search games by team or stadium"
+            />
+          </label>
+
+          <button type="button" className="team-grid__btn team-grid__btn--ghost"
+            ref={filtersButton} aria-controls={filtersId} aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}>
+            Filters &amp; sort
+          </button>
+          <div className="team-grid__options" id={filtersId} hidden={!filtersOpen}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setSearchQuery('');
-            }}
-            placeholder="Try Bills, KC @ BUF or a stadium"
-            aria-label="Search games by team or stadium"
-          />
-        </label>
+              if (event.key === 'Escape') {
+                setFiltersOpen(false);
+                filtersButton.current?.focus();
+              }
+            }}>
+            <label className="team-grid__filter">
+              <span>Status</span>
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                aria-label="Filter games by prediction state"
+              >
+                {STATUS_FILTERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <label className="team-grid__filter">
-          <span>Status</span>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter games by prediction state"
-          >
-            {STATUS_FILTERS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            <label className="team-grid__filter">
+              <span>Kickoff</span>
+              <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
+                aria-label="Filter games by kickoff">
+                <option value="all">All kickoffs</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="past">Kickoff passed</option>
+                {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
+              </select>
+            </label>
 
-        <label className="team-grid__filter">
-          <span>Kickoff</span>
-          <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
-            aria-label="Filter games by kickoff">
-            <option value="all">All kickoffs</option>
-            <option value="upcoming">Upcoming</option>
-            <option value="past">Kickoff passed</option>
-            {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
-          </select>
-        </label>
-
-        {hasActiveFilters ? (
-          <button
-            type="button"
-            className="team-grid__btn team-grid__btn--ghost"
-            onClick={() => {
-              setSearchQuery('');
-              setStatusFilter('all');
-              setKickoffFilter('all');
-            }}
-          >
-            Clear filters
-          </button>
-        ) : null}
+            <label className="team-grid__filter">
+              <span>Sort by</span>
+              <select value={order} onChange={(event) => setOrder(event.target.value)} aria-label="Sort games">
+                {Object.entries(GAME_ORDERS).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {(hasActiveFilters || sortLabel) && (
+            <div className="team-grid__active">
+              <span>{[...activeFilters, sortLabel].filter(Boolean).join(' · ')}</span>
+              <button type="button" className="team-grid__btn team-grid__btn--ghost" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {filteredGames.length === 0 ? (
@@ -254,7 +320,6 @@ export default function TeamGrid({
               prediction={prediction}
               loading={isGameLoading}
               error={errorMessage}
-              index={index}
               onClick={typeof onPredict === 'function' ? () => onPredict(matchup) : undefined}
               onReset={typeof onReset === 'function' ? () => onReset(matchup) : undefined}
             />
