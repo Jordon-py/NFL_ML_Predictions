@@ -55,6 +55,7 @@ from backend.prediction_store import (
 )
 from backend.pipeline_models import StoredPredictionRequest
 from backend.score_sync import extract_score_entries_from_dataframe
+from backend.services import matchup_runtime
 from backend.services.inference_row import build_model_input_row
 from backend.schemas_pipeline_status import (
     DatasetQualityStatus,
@@ -5484,6 +5485,13 @@ async def _run_prediction(
     if aligned_scores:
         win_prob = _finalize_home_win_probability(win_prob_raw, point_diff, clf_used=clf_used)
 
+    # Weekly rankings, previews and persisted picks all take this path. The
+    # original v1 projection is the fallback and a minority input to the blend.
+    adjusted = await matchup_runtime.adjust(season, week, home_team, away_team, h_score, a_score)
+    if adjusted is not None:
+        h_score, a_score, win_prob, matchup_details = adjusted
+        point_diff = h_score - a_score
+
     # ----- Build response -----
     game_id = f"{season}_{week}_{home_team}_{away_team}"
     predicted_total = float(h_score + a_score)
@@ -5529,6 +5537,10 @@ async def _run_prediction(
         "mode": "production",
         "win_classifier_used": bool(clf_used),
     }
+    if adjusted is not None:
+        result["prediction_source"] = f"{prediction_source}+{matchup_details['version']}"
+        result["explanation_fields"]["matchup"] = matchup_details
+
     # Summary requests must never populate the full prediction cache or history.
     if summary_only:
         return result
@@ -5542,7 +5554,9 @@ async def _run_prediction(
     _attach_prediction_access_fields(result, request)
 
     state.last_prediction_at = generated_at
-    state.store_cached_prediction(cache_key, result)
+    # Do not pin a cold-start fallback for the entire prediction cache lifetime.
+    if adjusted is not None or season <= matchup_runtime.THROUGH or not matchup_runtime.enabled():
+        state.store_cached_prediction(cache_key, result)
     if _prediction_persistence_enabled(request):
         _persist_prediction_for_request(request, payload, result)
         state._remember_history(result)

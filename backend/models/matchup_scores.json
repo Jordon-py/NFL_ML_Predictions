@@ -1,0 +1,38 @@
+{
+  "version": "matchup-v1",
+  "through": 2025,
+  "fit_games": 4363,
+  "calibration_games": 2227,
+  "total": {
+    "intercept": 29.909636619529294,
+    "weights": {
+      "off_sum": 0.4984453112512562,
+      "allowed_sum": 0.5996191561288744,
+      "fast_off_sum": 0.16621481633193727,
+      "fast_allowed_sum": -0.07311121017728238,
+      "rest_sum": -0.05839998977539375,
+      "neutral": -1.1870192879776766,
+      "late": -0.2493559283791419,
+      "playoff": 0.0017232861837284494,
+      "strength_gap": 0.0032557695059601084,
+      "league": 0.6842730882831851
+    },
+    "line_share": 0.7
+  },
+  "margin": {
+    "intercept": 1.9231729759917797,
+    "weights": {
+      "off_edge": 0.6416946894132127,
+      "def_edge": 0.46071207112726514,
+      "fast_off_edge": 0.1058436998639761,
+      "fast_def_edge": 0.14350408857370558,
+      "rest_edge": 0.13650716456901194,
+      "neutral": -1.0437398661117754,
+      "elo_edge": 0.018170003948351204,
+      "playoff": 1.3803421561482256
+    },
+    "line_share": 0.7
+  },
+  "logit_slope": 0.1485339415081028,
+  "training_sha256": "f00c43dbf42ace79e878ff2f3adc777e79aeec91f0aff5c4e2ab527a0329b755"
+}

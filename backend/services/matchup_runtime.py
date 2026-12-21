@@ -1,0 +1,77 @@
+"""Keep one read-only pregame snapshot per worker. Fall back to the base bundle on failure."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from threading import Lock
+from time import monotonic
+
+import httpx
+import pandas as pd
+
+from backend.services import profile_scores
+from backend.services.matchup_scores import BASE_SHARE, KEY, THROUGH, VERSION, parameters, project, replay
+
+_lock = Lock()
+_rows = {}
+_refresh_at = 0.
+_expires_at = 0.
+
+
+def enabled():
+    return os.getenv("NFL_MATCHUP_SCORES", "1").lower() not in {"0", "off", "false"}
+
+
+def build_rows(games, now, through):
+    """Only exact scheduled matchups following training are eligible."""
+    data = games.loc[games.season >= 2006]
+    history = data.loc[data.season.eq(through) & data.home_score.notna() & data.away_score.notna()]
+    if len(history) < 250 or data.duplicated(KEY).any():
+        raise ValueError("Missing team history or ambiguous schedule")
+    frame = replay(data, now, through + 1)
+    if frame.empty:
+        raise ValueError("No post-training matchups")
+    return frame.loc[frame.complete_history].set_index(KEY, verify_integrity=True).to_dict("index")
+
+
+def current_rows():
+    global _rows, _refresh_at, _expires_at
+    with _lock:
+        if monotonic() >= _refresh_at:
+            try:
+                bundle = parameters()
+                games = profile_scores._games_snapshot()
+                updated = build_rows(games, pd.Timestamp.now(tz="UTC"), bundle["through"])
+            except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, ArithmeticError):
+                # A feed outage must not trigger a download for each game on the slate.
+                _refresh_at = monotonic() + 60
+                logging.warning("[Matchup] Snapshot unavailable, retry in 60 seconds", exc_info=True)
+            else:
+                _rows = updated
+                _refresh_at = monotonic() + 900
+                _expires_at = monotonic() + 6 * 3600
+        return _rows if monotonic() < _expires_at else {}
+
+
+async def adjust(season, week, home, away, base_home, base_away):
+    if season <= THROUGH or not enabled():
+        return None
+    try:
+        # Keep the event loop free during cold starts. The worker may finish after timeout.
+        rows = await asyncio.wait_for(asyncio.to_thread(current_rows), timeout=3.)
+        row = rows.get((season, week, home, away))
+        if row is None:
+            return None
+        h, a, probability, used = project(row, base_home, base_away, parameters())
+        details = {
+            "version": VERSION, "team_form_cutoff": row["cutoff"].isoformat(),
+            "home_prior_games": row["home_games"], "away_prior_games": row["away_games"],
+            "base_share": BASE_SHARE, "reference": "nflverse",
+            "total_line_share": round((1 - BASE_SHARE) * used["total"], 6),
+            "spread_line_share": round((1 - BASE_SHARE) * used["margin"], 6),
+        }
+        return h, a, probability, details
+    except (TimeoutError, ValueError, KeyError, TypeError, ArithmeticError, OSError):
+        logging.warning("[Matchup] Using original model for %s @ %s", away, home, exc_info=True)
+        return None

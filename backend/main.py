@@ -1441,6 +1441,11 @@ async def lifespan(app: FastAPI):
     watcher = threading.Thread(target=_model_watcher, daemon=True, name="model-watcher")
     watcher.start()
 
+    # Prime the public schedule off the request path on Heroku.
+    if os.getenv("DYNO") and svc_runtime.matchup_runtime.enabled():
+        threading.Thread(target=svc_runtime.matchup_runtime.current_rows, daemon=True,
+                         name="matchup-warmup").start()
+
     yield
     logging.info("[App] Shutdown complete.")
 

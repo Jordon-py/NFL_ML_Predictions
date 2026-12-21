@@ -7,7 +7,8 @@ import httpx
 import pandas as pd
 
 from backend.score_sync import extract_score_entries_from_dataframe
-from backend.scripts.build_enhanced_dataset import GAME_COLUMNS, SCHEDULE_URL, clean_games
+from backend.scripts.build_enhanced_dataset import GAME_COLUMNS, SCHEDULE_URL
+from backend.services.matchup_scores import LINES, schedule_frame
 
 _lock = Lock()
 _games = None
@@ -27,8 +28,11 @@ def _games_snapshot() -> pd.DataFrame:
                         raise ValueError("Unexpected schedule size")
                     data.write(chunk)
             data.seek(0)
-            raw = pd.read_csv(data, usecols=list(GAME_COLUMNS))
-            games, _ = clean_games(raw, 1990, 2100)
+            # These optional fields are pregame context. The public results route still
+            # serializes only completed scores, and works even if both fields disappear.
+            columns = set(GAME_COLUMNS) | {spec[0] for spec in LINES.values()}
+            raw = pd.read_csv(data, usecols=columns.__contains__)
+            games = schedule_frame(raw)
             if games.empty:
                 raise ValueError("No valid games")
             _games, _refresh_after = games, monotonic() + 900
