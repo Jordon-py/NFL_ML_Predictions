@@ -1,0 +1,69 @@
+"""Weekly ranking shortcuts must not submit individual picks or request commentary."""
+from types import SimpleNamespace
+
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+
+from backend.services import api_runtime as svc
+
+
+app = FastAPI()
+app.get("/schedule/forecasts")(svc.get_week_forecasts)
+client = TestClient(app)
+url = "/schedule/forecasts?season=2026&week=16"
+game = dict(home_team="BUF", away_team="KC", season=2026, week=16)
+
+
+def test_limits_and_required_week():
+    for suffix in ("", "?season=2026", "?season=2026&week=0", "?season=2026&week=23"):
+        assert client.get("/schedule/forecasts" + suffix).status_code == 422
+
+
+def test_cached_summary_is_read_only_and_does_not_leak_context(monkeypatch):
+    cached = dict(**game, point_diff=-2.75, home_win_probability=0.36,
+                  expert_reasoning="private", explanation_fields={"dataset_path": "private"})
+    before = dict(cached)
+
+    def schedule(season, week, *, sync_scores):
+        assert (season, week, sync_scores) == (2026, 16, False)
+        return [game, game, {**game, "week": 17, "home_team": "NYJ"}]
+
+    monkeypatch.setattr(svc, "_schedule_response", schedule)
+    monkeypatch.setattr(svc, "_prediction_readiness_payload", lambda: {"blockers": []})
+    monkeypatch.setattr(svc, "state", SimpleNamespace(
+        refresh_dataset_if_changed=lambda: None,
+        valid_team_codes=lambda: {"BUF", "KC"},
+        _prediction_cache_key=lambda **kwargs: "BUF-KC",
+        get_cached_prediction=lambda key: cached,
+    ))
+    response = client.get(url)
+    assert response.status_code == 200
+    assert "private" not in response.text
+    data = response.json()
+    assert data["slate"] == {"season": 2026, "week": 16, "game_count": 1}
+    result, = data["favorites"]
+    assert result["matchup"] == "KC @ BUF"
+    assert result["predicted_winner"] == "KC"
+    assert result["favorite_win_probability"] == 0.64
+    assert result["projected_margin"] == 2.75
+    assert cached == before
+    assert not hasattr(svc.state, "last_prediction_at")
+
+
+def test_reports_partial_coverage_and_propagates_service_failure(monkeypatch):
+    games = [game, {**game, "away_team": "DAL", "home_team": "PHI"}]
+    monkeypatch.setattr(svc, "_schedule_response", lambda **kwargs: games)
+    failure = 400
+
+    async def predict(payload, request, *, summary_only):
+        assert summary_only
+        if payload.home_team == "PHI":
+            raise HTTPException(status_code=failure)
+        return {**game, "point_diff": 4.5, "home_win_probability": 0.62}
+
+    monkeypatch.setattr(svc, "_run_prediction", predict)
+    data = client.get(url).json()
+    assert data["slate"]["game_count"] == 2
+    assert len(data["favorites"]) == 1
+    failure = 503
+    assert client.get(url).status_code == 503

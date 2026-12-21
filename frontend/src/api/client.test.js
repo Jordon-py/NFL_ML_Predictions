@@ -81,6 +81,20 @@ describe("API base URL resolution", () => {
 });
 
 describe("client compatibility fallbacks", () => {
+  it("fetches weekly rankings with a single read-only request and no user identity", async () => {
+    const results = { slate: { season: 2026, week: 16 }, favorites: [] };
+    const request = vi.fn().mockResolvedValue(jsonResponse(results));
+    vi.stubGlobal("fetch", request);
+    const { getWeekForecasts } = await import("./client.js");
+    expect(await getWeekForecasts(2026, 16)).toEqual(results);
+    expect(request).toHaveBeenCalledTimes(1);
+    const [url, options] = request.mock.calls[0];
+    expect(url).toMatch(/\/schedule\/forecasts\?season=2026&week=16$/);
+    expect(options.method ?? "GET").toBe("GET");
+    expect(options.body).toBeUndefined();
+    expect(new Headers(options.headers).has("X-User-Id")).toBe(false);
+  });
+
   beforeEach(() => {
     vi.resetModules();
   });

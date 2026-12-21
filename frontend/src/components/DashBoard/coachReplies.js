@@ -1,7 +1,6 @@
-// The chat endpoint can return valid score forecasts alongside an unavailable AI reply.
 export const shortcuts = [
-  { label: "Week favorites", prompt: "Which teams are favorites on this slate?", rank: "probability" },
-  { label: "Closest games", prompt: "Which games on this slate have the smallest projected margins?", rank: "margin" },
+  { label: "Week favorites", rank: "probability" },
+  { label: "Closest games", rank: "margin" },
 ];
 
 function rankForecasts(result, rank) {
@@ -32,10 +31,7 @@ function rankForecasts(result, rank) {
 
 export function coachReply(result, season, week, rank) {
   if (result?.slate && (result.slate.season !== season || result.slate.week !== week)) return null;
-  if (rank && result?.slate && Array.isArray(result.favorites)) {
-    const summary = rankForecasts(result, rank);
-    if (summary) return summary;
-  }
+  if (rank) return result?.slate && Array.isArray(result.favorites) ? rankForecasts(result, rank) : null;
 
   // The existing service sometimes reports a provider outage in a successful HTTP response.
   const reply = typeof result?.reply === "string" ? result.reply.trim() : "";

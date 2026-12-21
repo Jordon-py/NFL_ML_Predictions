@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { premiumChat } from "../../api/client.js";
+import { getWeekForecasts, premiumChat } from "../../api/client.js";
 import Dashboard from "./Dashboard";
 import WeekCoach from "./WeekCoach";
 
 vi.mock("../NavBar/NavBar.jsx", () => ({ default: () => null }));
 vi.mock("../Card/TeamGrid.jsx", () => ({ default: () => null }));
-vi.mock("../../api/client.js", () => ({ premiumChat: vi.fn() }));
+vi.mock("../../api/client.js", () => ({ getWeekForecasts: vi.fn(), premiumChat: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const button = (name) => screen.getByRole("button", { name });
@@ -30,8 +30,9 @@ it("asks about the displayed games and resets the conversation on a different we
   fireEvent.change(screen.getByLabelText("Week"), { target: { value: "17" } });
   fireEvent.change(screen.getByLabelText("Season"), { target: { value: "2025" } });
   fireEvent.click(button("Ask AI Coach"));
-  fireEvent.click(button("Closest games"));
-  expect(premiumChat).toHaveBeenCalledWith(expect.stringContaining("slate"), 2026, 16, "fan");
+  fireEvent.change(field(), { target: { value: "Explain this slate" } });
+  fireEvent.click(button("Send"));
+  expect(premiumChat).toHaveBeenCalledWith("Explain this slate", 2026, 16, "fan");
   await screen.findByText("A Week 16 reply");
   rerender(<Dashboard {...props} schedule={[{ season: 2026, week: 17 }]} />);
   fireEvent.click(button("Ask AI Coach"));
@@ -62,8 +63,7 @@ it("prevents duplicate submissions and retries a missing response without losing
 });
 
 it("ranks the same weekly forecasts two ways without sending a second request", async () => {
-  premiumChat.mockResolvedValueOnce({
-    reply: "Premium AI analysis is temporarily unavailable because all configured Ollama models failed.",
+  getWeekForecasts.mockResolvedValueOnce({
     slate: { season: 2026, week: 16, game_count: 3 },
     favorites: [
       { matchup: "DAL @ PHI", predicted_winner: "PHI", projected_margin: 2.3, favorite_win_probability: .55 },
@@ -81,7 +81,24 @@ it("ranks the same weekly forecasts two ways without sending a second request", 
   expect(answers[1]).toMatch(/DAL @ PHI · 2.3 pt margin.*KC @ BUF/s);
   expect(answers[1]).toContain("2 of 3 games");
   expect(answers.join("")).not.toMatch(/Ollama|SEA/);
-  expect(premiumChat).toHaveBeenCalledTimes(1);
+  expect(getWeekForecasts).toHaveBeenCalledTimes(1);
+  expect(getWeekForecasts).toHaveBeenCalledWith(2026, 16);
+  expect(premiumChat).not.toHaveBeenCalled();
+});
+
+it("retries a mismatched ranking without showing or caching the wrong week", async () => {
+  const favorites = [{ matchup: "KC @ BUF", projected_margin: 1.2 }];
+  getWeekForecasts.mockResolvedValueOnce({ slate: { season: 2026, week: 15 }, favorites })
+    .mockResolvedValueOnce({ slate: { season: 2026, week: 16 }, favorites });
+  render(<WeekCoach season={2026} week={16} userId="fan" />);
+  fireEvent.click(button("Ask AI Coach"));
+  fireEvent.click(button("Closest games"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/KC @ BUF/)).toBeNull();
+  fireEvent.click(button("Retry question"));
+  await screen.findByText(/KC @ BUF · 1.2 pt margin/);
+  expect(getWeekForecasts).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("keeps server instructions out of the conversation and rejects a different week", async () => {

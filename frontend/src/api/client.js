@@ -1061,6 +1061,11 @@ export async function getPremiumExplanation(payload, userId = null) {
   });
 }
 
+export function getWeekForecasts(season, week) {
+  const params = new URLSearchParams({ season, week });
+  return fetchJson(`/schedule/forecasts?${params}`, { retryAttempts: 0, timeoutMs: 25000 });
+}
+
 export async function premiumChat(message, season = null, week = null, userId = null) {
   const body = {
     message,
