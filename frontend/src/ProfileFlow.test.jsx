@@ -41,6 +41,7 @@ it('round-trips two local profiles, keeps history separate and only removes the 
   await click('History', 'link');
   expect(await screen.findByText('7 – 30')).toBeTruthy();
   await click('Account', 'link');
+  await screen.findByRole('link', { name: '1 saved forecast' });
   await click('Add profile');
   await enter('Gold', within(screen.getByRole('region', { name: 'Create your profile' })));
   await click('Create profile');
@@ -59,6 +60,7 @@ it('round-trips two local profiles, keeps history separate and only removes the 
   await screen.findByRole('button', { name: 'Generate prediction' });
   await click('Account', 'link');
   await click('Remove profile');
+  await screen.findByText('Remove Gold from this browser? This cannot be undone.');
   await click('Cancel');
   await click('Remove profile');
   await click('Yes, remove profile');
