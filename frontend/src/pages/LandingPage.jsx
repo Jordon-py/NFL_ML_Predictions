@@ -14,6 +14,14 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  async function openSample(id) {
+    setBusy(true);
+    const result = await onSignIn(id + '@example.test', 'demo');
+    setBusy(false);
+    if (result.ok) navigate(destination, { replace: true });
+    else setError(result.message);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (busy) return;
@@ -56,6 +64,14 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
               <button type="button" className="landing-signout" onClick={onSignOut}>
                 Sign out
               </button>
+            </>
+          ) : __SAMPLE_PREVIEW__ ? (
+            <>
+              <h2 id="access-title">Explore the preview</h2>
+              <p>Alex has two sample picks. Jordan starts with an empty history. Sign out to switch profiles.</p>
+              <button disabled={busy} onClick={() => openSample('a')}>Try Alex’s profile</button>
+              <button className="landing-signout" disabled={busy} onClick={() => openSample('b')}>Start fresh as Jordan</button>
+              {error && <p role="alert">{error}</p>}
             </>
           ) : (
             <>

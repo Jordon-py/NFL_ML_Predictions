@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchJson } from '../api/client';
 
-const KEY = 'nfl.account.v2';
+const KEY = __SAMPLE_PREVIEW__ ? 'nfl.preview.session' : 'nfl.account.v2';
 
 function openSession(token, expire) {
   const controller = new AbortController();

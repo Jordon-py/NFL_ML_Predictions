@@ -81,6 +81,14 @@ def create_app(db_path, dist):
         from fastapi.responses import FileResponse
         return FileResponse(dist/"nfl_pic.webp")
 
+    # Direct browser navigation and the JSON API share /history on loopback.
+    @app.middleware("http")
+    async def history_navigation(request, call_next):
+        if (request.method == "GET" and request.url.path == "/history"
+                and "text/html" in request.headers.get("accept", "")):
+            request.scope["path"] = "/"
+        return await call_next(request)
+
     @app.get("/{route:path}", response_class=HTMLResponse)
     def shell(route: str):
         return html

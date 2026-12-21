@@ -15,6 +15,12 @@ import { defineConfig } from 'vite';
 // client-only Vite app. Filter only that specific warning to keep `vite build`
 // output clean while still surfacing real issues.
 export default defineConfig({
+  // Preview has no staging credentials. Never include the sample adapter in production.
+  define: {
+    __SAMPLE_PREVIEW__: JSON.stringify(process.env.VERCEL_ENV === 'preview'
+      && process.env.VERCEL_GIT_COMMIT_REF === 'feature/verified-forecast-accounts'
+      && process.env.NFL_USE_STAGING !== 'true'),
+  },
   plugins: [react()],
   build: {
     rollupOptions: {

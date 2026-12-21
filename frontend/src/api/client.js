@@ -643,6 +643,7 @@ function normalizeHistorySummaryResponse(payload) {
  * - options: { method, headers, body, signal, timeoutMs, retryAttempts }
  */
 export async function fetchJson(path, options = {}) {
+  if (__SAMPLE_PREVIEW__) return (await import('./sample')).sample(path, options);
   // Fail fast in production if the base URL wasn't configured on Vercel.
   if (import.meta.env.PROD && !BASE_URL) {
     throw new Error(

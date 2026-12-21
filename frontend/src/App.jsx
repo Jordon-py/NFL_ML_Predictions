@@ -124,7 +124,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
       />
       <Route
         path="settings"
-        element={<AccountPage authSession={authSession} onSignOut={onSignOut} />}
+        element={<AccountPage health={health} authSession={authSession} onSignOut={onSignOut} />}
       />
       <Route path="*" element={<NotFoundPage isSignedIn />} />
     </Routes>
@@ -150,6 +150,9 @@ function App() {
     <ErrorBoundary>
       <Router>
         <div className="app-container">
+          {__SAMPLE_PREVIEW__ && <aside style={{ padding: '0.65rem', textAlign: 'center', background: '#083149', color: '#b7edff' }}>
+            Sample preview · Fictional games and profiles · Changes stay in this tab
+          </aside>}
           <Suspense fallback={<div role="status" aria-live="polite">Loading...</div>}>
             <Routes>
               <Route

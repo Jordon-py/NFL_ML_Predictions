@@ -1,5 +1,9 @@
 # Verified accounts and weekly forecasts
 
+## Vercel sample mode
+
+Only preview builds on feature/verified-forecast-accounts load the isolated sample adapter. The Alex and Jordan profiles and fictional results stay in the tab. There is no email, database or live model connection in this mode. To exercise the real flow on staging, configure the backend first, then set NFL_USE_STAGING=true and VITE_API_BASE_URL for that preview and rebuild. Production builds exclude the adapter.
+
 ## Run an isolated preview
 
 Use Python 3.12. From the project root, install preview/requirements.txt in a virtual environment. With Node 22, run `npm ci` and `npm run build` inside frontend. Then run `python -m preview.server` from the root and open http://127.0.0.1:8000. The packaged preview already contains the build.
