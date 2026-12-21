@@ -223,19 +223,10 @@
   border: 1px solid lch(15 17 21 / 0.08);
 }
 
-.navBar__avatar {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #111317, #5e6676);
-  color: #f7f7f9;
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
+.navBar__user { color: #f5faff; text-decoration: none; gap: .55rem; }
+.navBar__user:hover { border-color: #92dcff; }
+.navBar__user .profile-badge { width: 34px; height: 34px; font-size: .84rem; border-radius: 11px; }
+.navBar__userCopy strong { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .navBar__signOut {
   font: inherit;
@@ -243,7 +234,7 @@
 }
 
 .navBar :focus-visible {
-  outline: 2px solid lch(17 19 23 / 0.78);
+  outline: 2px solid #ffce76;
   outline-offset: 3px;
 }
 

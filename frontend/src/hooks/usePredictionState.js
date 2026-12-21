@@ -7,6 +7,7 @@
 // Notes: Prevents state drift between Dashboard and HistoryPage.
 // ==========================================
 
+import { buildMatchupKey } from "../utils/gameUtils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   clearPredictionHistory,
@@ -227,12 +228,19 @@ function buildOffseasonStatusContext(status = null) {
 export function usePredictionState(authSession = null, linkedSlate = null) {
   const linkedSeason = linkedSlate?.season;
   const linkedWeek = linkedSlate?.week;
+  const isLocal = !!authSession?.local;
   const userId = authSession?.userId || "anonymous";
   const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
   const [rows, setRows] = useState([]);
   const [week, setWeek] = useState(null);
-  const [predictions, setPredictions] = useState({});
+  const [predictions, setPredictions] = useState(() => {
+    // The route remounts on profile changes. The newest forecast wins per matchup.
+    const latest = {};
+    if (isLocal) for (const row of authSession.user.history) latest[buildMatchupKey(row)] ??= row;
+    return latest;
+  });
   const [history, setHistory] = useState(() => {
+    if (isLocal) return [];
     const stored = loadPredictionHistoryFromStorage(historyStorageKey);
     return Array.isArray(stored) ? stored.map(ensureHistoryEntry) : [];
   });
@@ -252,6 +260,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const schedule = useMemo(() => applyTeamMeta(rows, teamMeta), [rows, teamMeta]);
 
   useEffect(() => {
+    if (isLocal) return;
     const stored = loadPredictionHistoryFromStorage(historyStorageKey);
     setHistory(Array.isArray(stored) ? stored.map(ensureHistoryEntry) : []);
     setPredictions({});
@@ -261,7 +270,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     setCurrentKey("");
     setHistorySummary(INITIAL_HISTORY_SUMMARY);
     setScheduleError(null);
-  }, [historyStorageKey]);
+  }, [historyStorageKey, isLocal]);
 
   const refreshHistory = useCallback(
     async (limit = MAX_HISTORY_ENTRIES) => {
@@ -288,12 +297,12 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   // Reload saved predictions on profile change, not on a schedule change.
   useEffect(() => {
     let active = true;
-    refreshHistory().catch(() => {});
+    if (!isLocal) refreshHistory().catch(() => {});
     getTeamLogos().then((logos) => {
       if (active) setTeamMeta(logos || {});
     }).catch(() => {});
     return () => { active = false; historyRequest.current += 1; };
-  }, [refreshHistory]);
+  }, [refreshHistory, isLocal]);
 
   const loadScheduleForWeek = useCallback(async (season, round) => {
     const id = ++requestId.current;
@@ -357,13 +366,14 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
 
   // 3. History persistence (best-effort)
   useEffect(() => {
+    if (isLocal) return;
     try {
       const trimmed = history.slice(0, MAX_HISTORY_ENTRIES);
       localStorage.setItem(historyStorageKey, JSON.stringify(trimmed));
     } catch (err) {
       console.warn("History persistence failed", err);
     }
-  }, [history, historyStorageKey]);
+  }, [history, historyStorageKey, isLocal]);
 
   const setLoading = useCallback((key, value) => {
     if (!key) return;
@@ -421,6 +431,14 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   }, []);
 
   const resetHistory = useCallback(async () => {
+    if (isLocal) {
+      const result = authSession.clearHistory();
+      if (!result.ok) throw new Error(result.message);
+      setPredictions({});
+      setCurrent(null);
+      setCurrentKey("");
+      return;
+    }
     await clearPredictionHistory(userId);
     historyRequest.current += 1;
     setHistoryStatus("ready");
@@ -433,7 +451,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     } catch (err) {
       console.warn("History clear persistence cleanup failed", err);
     }
-  }, [historyStorageKey, userId]);
+  }, [historyStorageKey, userId, isLocal, authSession]);
 
   return {
     schedule,

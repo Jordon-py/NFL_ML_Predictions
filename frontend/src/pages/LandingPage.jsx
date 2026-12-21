@@ -1,85 +1,37 @@
-import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { ProfilePicker } from '../components/Profiles';
 import { getDashboardDestination, parseSlateLink } from '../utils/slateLinks';
 import './LandingPage.css';
 
-export default function LandingPage({ authSession, onSignIn, onSignOut }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const destination = getDashboardDestination(location.state?.from);
-  const slate = parseSlateLink(destination.split('?')[1]);
-  const [email, setEmail] = useState(authSession.user?.email || '');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    const result = onSignIn(email, password);
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    navigate(destination, { replace: true });
-  }
+export default function LandingPage({ authSession }) {
+  const from = useLocation().state?.from;
+  const destination = ['/history', '/stats', '/settings'].includes(from) ? from
+    : from ? getDashboardDestination(from) : null;
+  const slate = parseSlateLink(destination?.split('?')[1]);
 
   return (
     <main className="landing-shell">
       <header className="landing-brand">
-        <span aria-hidden="true" />
+        <svg width="37" height="37" aria-hidden="true" viewBox="0 0 40 40" fill="none">
+          <path d="M5 32C3 14 12 4 33 5C37 25 24 36 5 32Z" fill="#85ddff" />
+          <path d="M12 25 26 11m-11 2 8 8m-12-4 8 8m0-16 8 8" stroke="#06192b" strokeWidth="2.3" strokeLinecap="round" />
+        </svg>
         NFL Predict
       </header>
-
       <div className="landing-hero">
         <section className="landing-copy">
-          <p className="landing-kicker">
-            {slate ? `${slate.season} season · Week ${slate.week}` : 'Weekly matchup guide'}
-          </p>
-          <h1>Game forecasts.<br /><span>Week by week.</span></h1>
-          <p>Compare projected scores and win probabilities for NFL matchups.
-            Check your predictions against final scores in History.</p>
+          <p className="landing-kicker">{slate ? `${slate.season} season · Week ${slate.week}` : 'Weekly NFL forecasts'}</p>
+          <h1>Your week.<br /><span>Your picks.</span></h1>
+          <p>Compare matchups, save forecasts and see how your picks stack up against the final scores.</p>
+          <svg className="landing-play" viewBox="0 0 320 86" fill="none" stroke="currentColor" strokeWidth="2.6"
+            aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+            <g opacity=".5" strokeDasharray="2 9"><path d="M3 48h309" /></g>
+            <path d="M18 62V32l24-21m-13 0h13v13M86 62V31l40-18m-15-5 15 5-5 13M231 62V31h57m-10-10 10 10-10 10"/>
+            {[18, 86, 139, 160, 181, 231, 300].map((x) => <circle key={x} cx={x} cy="69" r="6.5" />)}
+            <g stroke="#ffc98a"><path d="m54 32 9 9m0-9-9 9m113-25 9 9m0-9-9 9m34 4 9 9m0-9-9 9" /></g>
+          </svg>
         </section>
-
-        <section className="landing-panel" aria-labelledby="access-title">
-          {authSession.isAuthenticated ? (
-            <>
-              <h2 id="access-title">Welcome back, {authSession.user?.name}</h2>
-              <p>{authSession.user?.email}</p>
-              <button type="button" onClick={() => navigate(destination)}>
-                {slate ? `Open Week ${slate.week}` : 'Open dashboard'}
-              </button>
-              <button type="button" className="landing-signout" onClick={onSignOut}>
-                Sign out
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 id="access-title">Sign in on this device</h2>
-              <form onSubmit={handleSubmit} onChange={() => setError('')}>
-                <label>
-                  Email
-                  <input required name="email" type="email" value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com" autoComplete="email" />
-                </label>
-                <label>
-                  Local passphrase
-                  <input required name="passphrase" type="password" value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="At least 6 characters" autoComplete="new-password"
-                    aria-describedby="session-note" />
-                </label>
-                <p id="session-note">
-                  Use a throwaway phrase. This browser checks length only and remembers
-                  your email. It doesn’t verify your identity.
-                </p>
-                {error && <p role="alert">{error}</p>}
-                <button type="submit">
-                  {slate ? `Continue to Week ${slate.week}` : 'Sign in'}
-                </button>
-              </form>
-            </>
-          )}
-        </section>
+        <ProfilePicker session={authSession} destination={destination} />
       </div>
     </main>
   );

@@ -304,6 +304,7 @@ function normalizeTeamCode(value) {
 }
 
 function toNumberOrNull(value) {
+  if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -377,10 +378,11 @@ function dedupeScheduleRows(rows) {
  * but not `/history/summary`. Keeping the logic here lets newer UI surfaces
  * depend on one normalized summary shape without caring where it came from.
  */
-function buildHistorySummaryFromEntries(entries = [], totalOverride = null) {
+export function buildHistorySummaryFromEntries(entries = [], totalOverride = null) {
   const rows = Array.isArray(entries) ? entries : [];
   let resolvedGames = 0;
   let correctPredictions = 0;
+  let gradedWinners = 0;
   let spreadErrorTotal = 0;
   let spreadErrorCount = 0;
   let confidenceTotal = 0;
@@ -426,23 +428,19 @@ function buildHistorySummaryFromEntries(entries = [], totalOverride = null) {
       spreadErrorCount += 1;
     }
 
-    let predictedHomeWins = null;
-    if (predictedDiff != null) {
-      predictedHomeWins = predictedDiff >= 0;
-    } else if (homeProb != null || awayProb != null) {
-      predictedHomeWins = (homeProb ?? 0) >= (awayProb ?? 0);
-    }
-
-    if (predictedHomeWins != null) {
-      const actualHomeWins = actualDiff >= 0;
-      if (predictedHomeWins === actualHomeWins) correctPredictions += 1;
+    const predictedHomeWins = homeProb != null || awayProb != null
+      ? (homeProb ?? 0) >= (awayProb ?? 0)
+      : predictedDiff != null ? predictedDiff >= 0 : null;
+    if (predictedHomeWins != null && actualDiff !== 0) {
+      gradedWinners += 1;
+      if (predictedHomeWins === (actualDiff > 0)) correctPredictions += 1;
     }
   }
 
   return normalizeHistorySummaryResponse({
-    total_predictions: Number.isFinite(Number(totalOverride)) ? Number(totalOverride) : rows.length,
+    total_predictions: totalOverride != null && Number.isFinite(Number(totalOverride)) ? Number(totalOverride) : rows.length,
     resolved_games: resolvedGames,
-    win_rate: resolvedGames > 0 ? correctPredictions / resolvedGames : null,
+    win_rate: gradedWinners > 0 ? correctPredictions / gradedWinners : null,
     avg_abs_spread_error: spreadErrorCount > 0 ? spreadErrorTotal / spreadErrorCount : null,
     avg_confidence: confidenceCount > 0 ? confidenceTotal / confidenceCount : null,
     latest_prediction_at: latestPredictionAt,
@@ -1020,7 +1018,11 @@ export async function getSeasonContext(scheduleRows = null, statusOverview = nul
 // Cognitive endpoints (compute)
 // -------------------------
 
-export async function predictGame(payload, userId = null) {
+export function getCompletedScores(season) {
+  return fetchJson(`/schedule/results?season=${Number(season)}`, { retryAttempts: 0 });
+}
+
+export async function predictGame(payload, userId = null, { local = false } = {}) {
   // Reuse the same normalization rules that the dashboard uses before it stores keys.
   const body = buildGamePredictPayload(payload);
 
@@ -1034,10 +1036,10 @@ export async function predictGame(payload, userId = null) {
     throw new Error("predictGame requires {home_team, away_team, season, week}");
   }
 
-  return fetchJson("/predict", {
+  return fetchJson(local ? "/predict/preview" : "/predict", {
     method: "POST",
     body: JSON.stringify(body),
-    ...(buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
+    ...(!local && buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
   });
 }
 

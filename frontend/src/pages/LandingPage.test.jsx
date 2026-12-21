@@ -1,55 +1,60 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
+import { useAuthSession } from '../hooks/useAuthSession';
 import LandingPage from './LandingPage';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
+function Session() { return <LandingPage authSession={useAuthSession()} />; }
 function Destination() {
   const { pathname, search } = useLocation();
   return <p>{pathname}{search}</p>;
 }
 
-function visit(from, signIn, user = null) {
-  render(
+function visit(from) {
+  return render(
     <MemoryRouter initialEntries={[{ pathname: '/', state: { from } }]}>
       <Routes>
-        <Route path="/" element={<LandingPage authSession={{ user, isAuthenticated: !!user }} onSignIn={signIn} />} />
-        <Route path="/app" element={<Destination />} />
+        <Route path="/" element={<Session />} />
+        <Route path="*" element={<Destination />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-it('identifies a shared week and opens its normalized address after sign-in', () => {
-  const signIn = vi.fn(() => ({ ok: true }));
-  visit('/app?week=17&season=2026&unexpected=123', signIn);
+const button = (name) => screen.getByRole('button', { name });
+const nameField = () => screen.getByLabelText('Display name');
+
+it('opens the shared week after creation, stripping unrelated parameters', () => {
+  visit('/app?week=17&season=2026&unexpected=123');
   expect(screen.getByText('2026 season · Week 17')).toBeTruthy();
-  expect(screen.getAllByRole('button')).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'test@example.com' } });
-  fireEvent.change(screen.getByLabelText('Local passphrase'), { target: { value: 'example' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue to Week 17' }));
-  expect(signIn).toHaveBeenCalledWith('test@example.com', 'example');
+  expect(screen.queryByLabelText(/passphrase/i)).toBeNull();
+  fireEvent.change(nameField(), { target: { value: 'Chris' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Mint' }));
+  fireEvent.click(button('Create profile & open Week 17'));
   expect(screen.getByText('/app?season=2026&week=17')).toBeTruthy();
 });
 
-it('shows feedback, clears it on edit and rejects an invalid return target', () => {
-  const signIn = vi.fn(() => ({ ok: true })).mockReturnValueOnce({ ok: false, message: 'Try again' });
-  visit('//external.example', signIn);
-  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'test@example.com' } });
-  const field = screen.getByLabelText('Local passphrase');
-  fireEvent.change(field, { target: { value: 'short' } });
-  const button = screen.getByRole('button', { name: 'Sign in' });
-  fireEvent.click(button);
-  expect(screen.getByRole('alert').textContent).toBe('Try again');
-  fireEvent.change(field, { target: { value: 'longer' } });
+it('shows validation feedback, clears it on edit and rejects an external return target', () => {
+  visit('//external.example');
+  fireEvent.change(nameField(), { target: { value: '  ' } });
+  fireEvent.click(button('Create profile'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Enter a name/);
+  fireEvent.change(nameField(), { target: { value: 'Fan' } });
   expect(screen.queryByRole('alert')).toBeNull();
-  fireEvent.click(button);
+  fireEvent.click(button('Create profile'));
   expect(screen.getByText('/app')).toBeTruthy();
 });
 
-it('lets returning users skip the form', () => {
-  visit('/app', vi.fn(), { name: 'Fan', email: 'fan@example.com' });
-  fireEvent.click(screen.getByRole('button', { name: 'Open dashboard' }));
-  expect(screen.getByText('/app')).toBeTruthy();
+it('opens a saved profile with one click and restores a protected History link', () => {
+  const first = visit();
+  fireEvent.change(nameField(), { target: { value: 'Fan' } });
+  fireEvent.click(button('Create profile'));
+  first.unmount();
+  sessionStorage.clear();
+  visit('/history');
+  expect(screen.queryByLabelText('Display name')).toBeNull();
+  fireEvent.click(button('Open Fan'));
+  expect(screen.getByText('/history')).toBeTruthy();
 });

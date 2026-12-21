@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { buildHistorySummaryFromEntries, getCompletedScores } from '../api/client';
 import HistoryChart from './HistoryChart.jsx';
 import NavBar from './NavBar/NavBar.jsx';
 
@@ -13,7 +14,29 @@ export default function HistoryPage({
   onClearHistory,
   historyCount = 0,
 }) {
-  const safeHistory = Array.isArray(history) ? history : [];
+  const local = authSession?.local;
+  const safeHistory = local ? authSession.user.history : Array.isArray(history) ? history : [];
+  const [scoreIssue, setScoreIssue] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const applyResults = authSession?.applyResults;
+  const seasons = local ? [...new Set(safeHistory.map((item) => item.season))].sort().join(',') : '';
+  useEffect(() => {
+    if (!seasons || !applyResults) return;
+    let active = true;
+    setScoreIssue(false);
+    Promise.allSettled(seasons.split(',').map(getCompletedScores)).then((responses) => {
+      if (!active) return;
+      const scores = responses.flatMap((r) => Array.isArray(r.value) ? r.value : []);
+      const result = applyResults(scores);
+      setScoreIssue(!result.ok || responses.some((r) => !Array.isArray(r.value)));
+    });
+    return () => { active = false; };
+  }, [seasons, applyResults, attempt]);
+  if (local) {
+    historyStatus = 'ready';
+    historySummary = buildHistorySummaryFromEntries(safeHistory);
+    historyCount = safeHistory.length;
+  }
   const safeCount = Number.isFinite(Number(historyCount))
     ? Number(historyCount)
     : safeHistory.length;
@@ -58,6 +81,10 @@ export default function HistoryPage({
       />
 
       <main aria-label="Prediction history">
+        {scoreIssue && seasons && <section className="history-controls" role="status">
+          <span>Saved forecasts are available. Some final scores could not refresh.</span>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>Retry scores</button>
+        </section>}
         {historyStatus === "error" && (
           <section className="history-controls" aria-label="History unavailable">
             <div role="status">
@@ -77,7 +104,8 @@ export default function HistoryPage({
               <>
                 <div className="history-controls__copy">
                   <strong>Clear saved predictions?</strong>
-                  <span>This removes server-backed history for this profile and can’t be undone.</span>
+                  <span>{local ? 'This removes the saved forecasts for this profile in this browser.'
+                    : 'This removes server-backed history for this profile and can’t be undone.'}</span>
                 </div>
                 <div className="history-controls__actions">
                   <button type="button" onClick={() => setConfirmClear(false)} disabled={clearState.status === 'loading'}>
