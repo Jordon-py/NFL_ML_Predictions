@@ -33,6 +33,7 @@ it('round-trips two local profiles, keeps history separate and only removes the 
     fireEvent.change(await scope.findByLabelText('Display name'), { target: { value: name } });
 
   render(<App />);
+  await click('Use a browser-only profile');
   await enter('Sky');
   await click('Create profile & open Week 16');
   await click('Generate prediction');
@@ -50,6 +51,7 @@ it('round-trips two local profiles, keeps history separate and only removes the 
   await click('History', 'link');
   await screen.findByText(/No saved predictions yet/);
   await click('Sign out');
+  await click('Use a browser-only profile');
   await click('Open Sky');
   await screen.findByText('Projected score');
   await click('Account', 'link');
@@ -64,6 +66,7 @@ it('round-trips two local profiles, keeps history separate and only removes the 
   await click('Cancel');
   await click('Remove profile');
   await click('Yes, remove profile');
+  await click('Use a browser-only profile');
   await screen.findByRole('button', { name: 'Open Minty' });
   expect(screen.queryByRole('button', { name: 'Open Gold' })).toBeNull();
   await click('Open Minty');

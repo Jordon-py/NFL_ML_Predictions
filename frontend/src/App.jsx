@@ -126,7 +126,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
       />
       <Route
         path="settings"
-        element={<SettingsPage authSession={authSession} onSignOut={onSignOut} />}
+        element={<SettingsPage health={health} authSession={authSession} onSignOut={onSignOut} />}
       />
       <Route path="*" element={<NotFoundPage isSignedIn />} />
     </Routes>

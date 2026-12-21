@@ -4,7 +4,7 @@ import { ProfileForm, ProfilePicker } from '../components/Profiles';
 import NavBar from '../components/NavBar/NavBar';
 import { profileDestination } from '../utils/localProfiles';
 
-export default function ProfilePage({ authSession, onSignOut }) {
+export default function ProfilePage({ authSession, onSignOut, health }) {
   const { user } = authSession;
   const count = user.history.length;
   const savedLabel = `${count} saved forecast${count === 1 ? '' : 's'}`;
@@ -27,7 +27,7 @@ export default function ProfilePage({ authSession, onSignOut }) {
   }
 
   return <>
-    <NavBar authSession={authSession} onSignOut={onSignOut} />
+    <NavBar state={{ health }} authSession={authSession} onSignOut={onSignOut} />
     <main className="profile-account">
       <h1>Your profile</h1>
       <div className="profile-columns">

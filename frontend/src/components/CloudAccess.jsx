@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { ProfilePicker } from './Profiles';
 import { profileDestination } from '../utils/localProfiles';
 
 export default function CloudAccess({ session, destination }) {
-  const navigate = useNavigate();
   const [local, setLocal] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -12,11 +11,8 @@ export default function CloudAccess({ session, destination }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  if (session.cloud) return <section className="profile-panel">
-    <h2>Welcome back, {session.user.name}</h2>
-    <Link className="profile-action" to={profileDestination(session.user, destination)}>Continue</Link>
-    <button className="profile-link" onClick={session.signOut}>Sign out</button>
-  </section>;
+  // Navigate only after the verified session has reached the route guard.
+  if (session.cloud) return <Navigate replace to={profileDestination(session.user, destination)} />;
   if (local || !session.cloudAccess) return <div>
     <ProfilePicker session={session} destination={destination} />
     {session.cloudAccess && <button className="profile-action secondary" onClick={() => setLocal(false)}>Sign in with email</button>}
@@ -32,8 +28,7 @@ export default function CloudAccess({ session, destination }) {
         await session.cloudAccess.requestCode(email.trim());
         setSent(true);
       } else {
-        const profile = await session.cloudAccess.enter(email.trim(), code.trim());
-        navigate(profileDestination(profile, destination), { replace: true });
+        await session.cloudAccess.enter(email.trim(), code.trim());
       }
     } catch {
       setError(sent ? 'Could not sign in. Check your code and connection.' : 'Could not send a code. Check your email address and try again in a minute.');
