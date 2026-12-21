@@ -1,0 +1,57 @@
+-- Only for an empty disposable PostgreSQL cluster. Simulate the Data API session.
+CREATE ROLE authenticated;
+CREATE ROLE anonymous;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.user_id() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('test.owner',true) $$;
+GRANT USAGE ON SCHEMA auth TO authenticated;
+\ir neon_accounts.sql
+BEGIN;
+SET LOCAL ROLE authenticated;
+SET LOCAL test.owner='a';
+INSERT INTO public.nfl_profiles(owner) VALUES ('a');
+UPDATE public.nfl_profiles SET name='Alex',color='Gold',season=2026,week=16 WHERE owner='a';
+INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot)
+ SELECT owner,generation,'2026-16-LV-DEN','pregame','{}' FROM public.nfl_profiles;
+SELECT generation AS old FROM public.nfl_profiles \gset
+DO $$ BEGIN
+ ASSERT (SELECT count(*) FROM public.nfl_picks)=1;
+ BEGIN
+  INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot)
+    SELECT owner,generation,'2026-16-LV-DEN','pregame','{}' FROM public.nfl_profiles;
+  RAISE EXCEPTION 'Duplicate';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+END $$;
+SET LOCAL test.owner='b';
+INSERT INTO public.nfl_profiles(owner) VALUES ('b');
+DO $$ BEGIN
+ ASSERT (SELECT count(*) FROM public.nfl_profiles)=1;
+ ASSERT (SELECT count(*) FROM public.nfl_picks)=0;
+ UPDATE public.nfl_profiles SET name='other' WHERE owner='a';
+ ASSERT NOT FOUND;
+ DELETE FROM public.nfl_picks;
+ ASSERT NOT FOUND;
+ BEGIN
+  INSERT INTO public.nfl_profiles(owner) VALUES ('other');
+  RAISE EXCEPTION 'Created another profile';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ ASSERT NOT has_table_privilege('anonymous','public.nfl_picks','SELECT');
+ ASSERT NOT has_table_privilege('anonymous','public.nfl_profiles','SELECT');
+END $$;
+INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot)
+ SELECT owner,generation,'2026-16-LV-DEN','pregame','{}' FROM public.nfl_profiles;
+SET LOCAL test.owner='a';
+SELECT set_config('test.old', :'old',true);
+DO $$ BEGIN
+ ASSERT (SELECT name FROM public.nfl_profiles)='Alex';
+ ASSERT (SELECT count(*) FROM public.nfl_picks)=1;
+ UPDATE public.nfl_profiles SET generation=gen_random_uuid() WHERE owner='a';
+ ASSERT (SELECT count(*) FROM public.nfl_picks)=0;
+ BEGIN
+  INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot)
+    VALUES ('a',current_setting('test.old')::uuid,'2026-16-LV-DEN','pregame','{}');
+  RAISE EXCEPTION 'Late save';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+END $$;
+SET LOCAL test.owner='b';
+DO $$ BEGIN ASSERT (SELECT count(*) FROM public.nfl_picks)=1; END $$;
+ROLLBACK;

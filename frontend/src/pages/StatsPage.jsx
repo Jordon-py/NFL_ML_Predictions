@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import NavBar from '../components/NavBar/NavBar.jsx';
-import { getHealthStatus, getModelStatus, getNextWeekSchedule } from '../api/client.js';
+import { buildHistorySummaryFromEntries, getCompletedScores, getHealthStatus, getModelStatus, getNextWeekSchedule } from '../api/client.js';
 import { buildMatchupKey, getGameWeek } from '../utils/gameUtils.js';
 import { getDashboardDestination } from '../utils/slateLinks.js';
 import styles from './StatsPage.module.css';
@@ -59,6 +59,21 @@ export default function StatsPage({ authSession, onSignOut }) {
   const week = next && getGameWeek(next);
   const slate = next && getDashboardDestination(`/app?season=${next.season}&week=${week}`);
 
+  const picks = authSession?.user?.history;
+  const seasons = [...new Set(picks?.map(p => p.season))].sort().join(',');
+  const applyResults = authSession?.applyResults;
+  const [scoreIssue, setScoreIssue] = useState(false);
+  useEffect(() => {
+    if (!seasons || !applyResults) return;
+    let current = true;
+    Promise.allSettled(seasons.split(',').map(getCompletedScores)).then(results => {
+      if (!current) return;
+      const reply = applyResults(results.flatMap(r => Array.isArray(r.value) ? r.value : []));
+      setScoreIssue(!reply.ok || results.some(r => !Array.isArray(r.value)));
+    });
+    return () => { current = false; };
+  }, [seasons, applyResults, request]);
+  const personal = Array.isArray(picks) ? buildHistorySummaryFromEntries(picks) : null;
   return (
     <>
       <NavBar authSession={authSession} onSignOut={onSignOut}
@@ -99,6 +114,13 @@ export default function StatsPage({ authSession, onSignOut }) {
               )}
           <Link to={slate || '/app'}>Open {slate && slate !== '/app' ? `Week ${week}` : 'predictions'}</Link>
         </section>
+        {personal && <section className={styles.personal}>
+          <h2>Your forecasts</h2>
+          {scoreIssue && <p role="status">Some final scores could not refresh.</p>}
+          <p>{picks.length} saved · {picks.length - personal.resolved_games} awaiting results</p>
+          <p>{personal.win_rate == null ? 'No graded results yet' :
+            Math.round(personal.win_rate * 100) + '% winner accuracy'}</p>
+        </section>}
         <Link to="/history">Review saved predictions</Link>
       </main>
     </>

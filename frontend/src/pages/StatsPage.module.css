@@ -80,3 +80,4 @@
   .header { grid-column: 1 / -1; }
   .panel { align-self: start; }
 }
+.personal { grid-column: 1 / -1; padding: 1rem; border: 1px solid #83d6ff55; border-radius: 1rem; }

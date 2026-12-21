@@ -1,0 +1,56 @@
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useAccounts } from './useAccounts';
+import { buildHistorySummaryFromEntries } from '../api/client';
+
+
+const neon = {
+  verify: vi.fn(async email => email.split('@')[0]),
+  loadAccount: vi.fn(async id => ({ id, generation: id + '-1', history: [], name: 'NFL Fan' })),
+  save: vi.fn(async (_, row, kind) => ({ ...row, kind })),
+  change: vi.fn(), logout: vi.fn(), send: vi.fn(),
+};
+const mockService = async () => neon;
+const useTestSession = () => useAccounts(mockService);
+const game = { season: 2026, week: 16, home_team: 'KC', away_team: 'BUF', home_score: 24, away_score: 13 };
+const enter = (session, id) => act(async () => {
+  await session.current.cloudAccess.enter(id + '@example.test', '123456');
+});
+afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); vi.clearAllMocks(); });
+
+it('restores only the verified account and drops stale saves on switch', async () => {
+  const { result, unmount } = renderHook(useTestSession);
+  await enter(result, 'one');
+  const staleSave = result.current.saveForecast;
+  await act(async () => { await Promise.all([staleSave(game, 'pregame'), staleSave(game, 'pregame')]); });
+  expect(result.current.user.history).toHaveLength(1);
+  expect(localStorage.length).toBe(0);
+  unmount();
+  const { result: session } = renderHook(useTestSession);
+  await waitFor(() => expect(session.current.user?.id).toBe('one'));
+  act(() => session.current.signOut());
+  expect(sessionStorage.getItem('nfl.cloud.owner')).toBeNull();
+  await enter(session, 'two');
+  await act(async () => { await staleSave(game, 'pregame'); });
+  expect(session.current.user.history).toEqual([]);
+  expect(neon.save).toHaveBeenLastCalledWith({ id: 'one', generation: 'one-1' }, game, 'pregame');
+});
+
+it('clears only after confirmation from the database and ignores saves from the old generation', async () => {
+  const { result } = renderHook(useTestSession);
+  await enter(result, 'one');
+  const save = result.current.saveForecast;
+  await act(async () => { await save(game, 'pregame'); });
+  neon.change.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => { expect((await result.current.clearHistory()).ok).toBe(false); });
+  expect(result.current.user.history).toHaveLength(1);
+  await act(async () => { await result.current.clearHistory(); });
+  await act(async () => { await save(game, 'pregame'); });
+  expect(result.current.user.history).toEqual([]);
+});
+
+it('does not grade replays or ties as wins', () => {
+  const row = { ...game, final_home_score: 24, final_away_score: 13 };
+  expect(buildHistorySummaryFromEntries([{ ...row, kind: 'replay' }, { ...row, final_home_score: 13 },
+    { ...row, kind: 'pregame', final_home_score: 10 }]).win_rate).toBe(0);
+});

@@ -22,7 +22,8 @@ export function ProfileForm({ profile, onSubmit, onCancel, hasLegacy, action }) 
   function submit(event) {
     event.preventDefault();
     const result = onSubmit({ name, color }, recover ? email : '');
-    setError(result.ok ? '' : result.message);
+    if (result?.then) result.then(reply => setError(reply.ok ? '' : reply.message));
+    else setError(result.ok ? '' : result.message);
   }
 
   return (

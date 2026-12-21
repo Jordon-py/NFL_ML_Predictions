@@ -70,6 +70,7 @@ function normalizeHistoryRow(event, index) {
     id: `${event?.game_id || buildGameLabel(event, index)}-${event?.ts || event?.timestamp || ""}-${index}`,
     timestamp: toDateOrNull(event?.ts || event?.timestamp || event?.time || null),
     label: buildGameLabel(event, index),
+    kind: event?.kind,
     matchup: buildReadableMatchup(event),
     predictedHome,
     predictedAway,
@@ -285,7 +286,7 @@ export default function HistoryChart({ history = [], summary = null }) {
 
       <div className="history-chart__grid">
         {displayRows.map((row) => {
-          const resultLabel = !row.resolved ? "Pending" : row.actualDiff === 0 ? "Tie"
+          const resultLabel = row.kind === "replay" ? "Replay" : !row.resolved ? "Pending" : row.actualDiff === 0 ? "Tie"
             : row.correct == null ? "Final" : row.correct ? "Correct" : "Missed";
           const marginMiss = row.actualDiff != null && row.predictedDiff != null
             ? `${Math.abs(row.actualDiff - row.predictedDiff).toFixed(1)} pts`

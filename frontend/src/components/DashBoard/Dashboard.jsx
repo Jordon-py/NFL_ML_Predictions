@@ -64,7 +64,7 @@ export default function Dashboard({
   const safePredictions = predictions && typeof predictions === "object" ? predictions : {};
   const safeLoading = loading && typeof loading === "object" ? loading : {};
   const safeErrors = errors && typeof errors === "object" ? errors : {};
-  const userId = authSession?.local ? null : authSession?.userId || null;
+  const userId = (authSession?.local || authSession?.cloud) ? null : authSession?.userId || null;
   const [saveIssue, setSaveIssue] = useState("");
 
   // Browser history can change the active schedule without a button press.
@@ -140,6 +140,15 @@ export default function Dashboard({
 
     try {
       const payload = buildPredictPayload(game);
+      if (authSession?.cloud) {
+        const retry = safePredictions[key]?.retrySnapshot;
+        const forecast = retry ?? await predictGame(payload, null, { local: true });
+        const kind = retry?.kind ?? (new Date(game.kickoff).getTime() > Date.now() ? 'pregame' : 'replay');
+        const result = await authSession.saveForecast(forecast, kind);
+        setPrediction?.(key, result.ok ? result.saved :
+          { ...forecast, retrySnapshot: { ...forecast, kind }, saveError: result.message });
+        return;
+      }
       const prediction = authSession?.local
         ? await predictGame(payload, null, { local: true })
         : await predictGame(payload, userId);

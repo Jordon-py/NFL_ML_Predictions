@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router-dom';
-import { ProfilePicker } from '../components/Profiles';
+import CloudAccess from '../components/CloudAccess';
 import { getDashboardDestination, parseSlateLink } from '../utils/slateLinks';
 import './LandingPage.css';
 
@@ -31,7 +31,7 @@ export default function LandingPage({ authSession }) {
             <g stroke="#ffc98a"><path d="m54 32 9 9m0-9-9 9m113-25 9 9m0-9-9 9m34 4 9 9m0-9-9 9" /></g>
           </svg>
         </section>
-        <ProfilePicker session={authSession} destination={destination} />
+        <CloudAccess session={authSession} destination={destination} />
       </div>
     </main>
   );

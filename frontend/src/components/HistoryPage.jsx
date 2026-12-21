@@ -14,7 +14,7 @@ export default function HistoryPage({
   onClearHistory,
   historyCount = 0,
 }) {
-  const local = authSession?.local;
+  const local = authSession?.local || authSession?.cloud;
   const safeHistory = local ? authSession.user.history : Array.isArray(history) ? history : [];
   const [scoreIssue, setScoreIssue] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -81,6 +81,10 @@ export default function HistoryPage({
       />
 
       <main aria-label="Prediction history">
+        {authSession?.cloud && <section className="history-controls">
+          <span>Pregame forecasts count toward accuracy. Replays are for review.</span>
+          <button className="profile-link" onClick={async () => { await authSession.refresh(); setAttempt(n => n + 1); }}>Sync history</button>
+        </section>}
         {scoreIssue && seasons && <section className="history-controls" role="status">
           <span>Saved forecasts are available. Some final scores could not refresh.</span>
           <button type="button" onClick={() => setAttempt((n) => n + 1)}>Retry scores</button>
@@ -104,7 +108,7 @@ export default function HistoryPage({
               <>
                 <div className="history-controls__copy">
                   <strong>Clear saved predictions?</strong>
-                  <span>{local ? 'This removes the saved forecasts for this profile in this browser.'
+                  <span>{authSession?.local ? 'This removes the saved forecasts for this profile in this browser.'
                     : 'This removes server-backed history for this profile and can’t be undone.'}</span>
                 </div>
                 <div className="history-controls__actions">

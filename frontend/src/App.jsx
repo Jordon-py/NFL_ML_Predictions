@@ -3,7 +3,7 @@
 // Role: Main application shell and routing orchestrator.
 // Input Data: Auth session, Route parameters.
 // Output Data: Rendered React component tree.
-// Dependencies: react, react-router-dom, usePredictionState, useAuthSession
+// Dependencies: react, react-router-dom, usePredictionState, useAccounts
 // Notes: Initializes the shared prediction state hook at the top level.
 // ==========================================
 
@@ -18,7 +18,7 @@ import {
 } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
-import { useAuthSession } from './hooks/useAuthSession';
+import { useAccounts } from './hooks/useAccounts';
 import { parseSlateLink, slatePath } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
@@ -142,11 +142,12 @@ function ProtectedAppShell({ authSession, onSignOut }) {
     return <Navigate to="/" replace state={incoming ? { from: incoming } : null} />;
   }
 
-  return <PredictionAppRoutes key={authSession.userId} authSession={authSession} onSignOut={onSignOut} />;
+  return <PredictionAppRoutes key={authSession.userId + (authSession.user?.generation || '')} authSession={authSession} onSignOut={onSignOut} />;
 }
 
 function App() {
-  const authSession = useAuthSession();
+  const authSession = useAccounts();
+  if (authSession.loading) return <main role="status">Opening account…</main>;
 
   return (
     <ErrorBoundary>

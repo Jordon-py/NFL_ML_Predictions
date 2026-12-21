@@ -228,7 +228,7 @@ function buildOffseasonStatusContext(status = null) {
 export function usePredictionState(authSession = null, linkedSlate = null) {
   const linkedSeason = linkedSlate?.season;
   const linkedWeek = linkedSlate?.week;
-  const isLocal = !!authSession?.local;
+  const isLocal = !!(authSession?.local || authSession?.cloud);
   const userId = authSession?.userId || "anonymous";
   const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
   const [rows, setRows] = useState([]);
@@ -432,7 +432,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
 
   const resetHistory = useCallback(async () => {
     if (isLocal) {
-      const result = authSession.clearHistory();
+      const result = await authSession.clearHistory();
       if (!result.ok) throw new Error(result.message);
       setPredictions({});
       setCurrent(null);

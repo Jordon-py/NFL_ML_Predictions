@@ -1,0 +1,71 @@
+import { createClient } from '@neon/neon-js';
+import { savedForecast } from '../utils/localProfiles';
+import { buildMatchupKey } from '../utils/gameUtils';
+
+// Public endpoints only. Neon Auth supplies the token and Postgres enforces ownership.
+const client = createClient({
+  auth: { url: import.meta.env.VITE_NEON_AUTH_URL || 'https://ep-hidden-mountain-bf29u9z3.neonauth.c-5.us-west-2.aws.neon.tech/neondb/auth' },
+  dataApi: { url: import.meta.env.VITE_NEON_DATA_API_URL || 'https://ep-hidden-mountain-bf29u9z3.apirest.c-5.us-west-2.aws.neon.tech/neondb/rest/v1' },
+});
+
+async function read(request) {
+  const { data, error } = await request;
+  if (error) throw error;
+  return data;
+}
+
+export const send = email => read(client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
+export const logout = () => read(client.auth.signOut());
+
+export async function verify(email, otp) {
+  const { user } = await read(client.auth.signIn.emailOtp({ email, otp }));
+  if (!user?.emailVerified || user.email.toLowerCase() !== email.toLowerCase()) throw Error('Verification failed');
+  return user.id;
+}
+
+function unpack(row) {
+  const pick = savedForecast(row.snapshot);
+  return pick && { ...pick, kind: row.kind, ts: row.saved_at };
+}
+
+export async function loadAccount(owner) {
+  const session = await read(client.auth.getSession());
+  if (!session?.user.emailVerified || owner !== session.user.id) throw Error('Sign in again');
+  const profile = () => client.from('nfl_profiles').select('*').eq('owner', owner);
+  let details = await read(profile().maybeSingle());
+  if (!details) {
+    const { error } = await client.from('nfl_profiles').insert({ owner });
+    if (error && error.code !== '23505') throw error;
+    details = await read(profile().single());
+  }
+  const { name, color, season, week, generation } = details;
+  const history = [];
+  for (let offset = 0; ; offset += 100) {
+    const rows = await read(client.from('nfl_picks').select('snapshot,kind,saved_at')
+      .eq('owner', owner).eq('generation', generation).order('saved_at', { ascending: false })
+      .order('game').order('kind').range(offset, offset + 99));
+    history.push(...rows.map(unpack).filter(Boolean));
+    if (rows.length < 100) break;
+  }
+  return { id: owner, email: session.user.email, name, color, generation,
+    slate: week ? { season, week } : null, history };
+}
+
+export function change({ id, generation }, patch) {
+  return read(client.from('nfl_profiles').update(patch).eq('owner', id)
+    .eq('generation', generation).select('generation').single());
+}
+
+export async function save({ id: owner, generation }, forecast, kind) {
+  const snapshot = savedForecast(forecast);
+  if (!snapshot) throw Error('Incomplete forecast');
+  const game = buildMatchupKey(snapshot);
+  const columns = 'snapshot,kind,saved_at';
+  const { data, error } = await client.from('nfl_picks').insert({ owner, generation, game, kind, snapshot })
+    .select(columns).single();
+  if (!error) return unpack(data);
+  if (error.code !== '23505') throw error;
+  // A repeated click or network retry returns the first saved prediction.
+  return unpack(await read(client.from('nfl_picks').select(columns).eq('owner', owner)
+    .eq('generation', generation).eq('game', game).eq('kind', kind).single()));
+}

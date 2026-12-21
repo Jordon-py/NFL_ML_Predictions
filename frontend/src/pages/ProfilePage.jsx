@@ -14,7 +14,9 @@ export default function ProfilePage({ authSession, onSignOut }) {
 
   function edit(fields) {
     const result = authSession.editProfile(fields);
-    setMessage(result.ok ? 'Profile saved.' : '');
+    function report(reply) { setMessage(reply.ok ? 'Profile saved.' : ''); return reply; }
+    if (result?.then) return result.then(report);
+    report(result);
     return result;
   }
 
@@ -37,14 +39,19 @@ export default function ProfilePage({ authSession, onSignOut }) {
           </div>
           <ProfileForm key={user.name + user.color} profile={user} onSubmit={edit} action="Save changes" />
           {message && <p role="status">{message}</p>}
-          {removing ? <div className="profile-confirm">
+          {!authSession.cloud && (removing ? <div className="profile-confirm">
             <p>Remove {user.name}{count > 0 ? ` and ${savedLabel}` : ''} from this browser? This cannot be undone.</p>
             <button type="button" className="profile-link" onClick={() => setRemoving(false)}>Cancel</button>
             <button type="button" className="profile-link danger" onClick={remove}>Yes, remove profile</button>
           </div> : <button type="button" className="profile-link danger"
-            onClick={() => { setRemoving(true); setMessage(''); }}>Remove profile</button>}
+            onClick={() => { setRemoving(true); setMessage(''); }}>Remove profile</button>)}
         </section>
-        <ProfilePicker session={authSession} account />
+        {authSession.cloud ? <section className="profile-panel">
+          <h2>Verified account</h2>
+          <p style={{ overflowWrap: 'anywhere' }}>{user.email}</p>
+          <p className="profile-privacy">Your forecasts and last viewed week sync across devices. Browser-only profiles stay on this device.</p>
+          <button className="profile-action secondary" onClick={onSignOut}>Sign out</button>
+        </section> : <ProfilePicker session={authSession} account />}
       </div>
     </main>
   </>;

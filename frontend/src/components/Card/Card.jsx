@@ -380,6 +380,9 @@ export default function Card({
             </div>
           ) : hasPrediction ? (
             <>
+              {prediction?.saveError ? <div role="alert">{prediction.saveError}
+                <button type="button" className="profile-link" onClick={onClick}>Retry save</button>
+              </div> : prediction?.kind && <small>{prediction.kind === 'pregame' ? 'Pregame' : 'Replay'} · Saved</small>}
               {/* Reset button: clears prediction via parent handler */}
               <button
                 type="button"

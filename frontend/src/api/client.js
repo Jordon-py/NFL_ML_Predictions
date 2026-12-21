@@ -410,6 +410,7 @@ export function buildHistorySummaryFromEntries(entries = [], totalOverride = nul
     if (actualHome == null || actualAway == null) continue;
 
     resolvedGames += 1;
+    if (entry.kind === 'replay') continue;
     lastScoreSyncAt = pickLatestIso(
       lastScoreSyncAt,
       entry.score_updated_at || entry.last_score_sync_at || entry.updated_at || null
