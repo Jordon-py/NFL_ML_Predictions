@@ -1,6 +1,7 @@
 import React from 'react';
 import styles from './Card.module.css';
 import ForecastNotes from './ForecastNotes.jsx';
+import Star from './Star.jsx';
 
 import { kickoffTime, showScore, teamName } from '../../utils/matchupDisplay.js';
 
@@ -133,13 +134,38 @@ const derivePredictionMeta = (prediction) => {
 
   const homeProb = prediction?.home_win_probability;
   const awayProb = prediction?.away_win_probability;
+  let homePct = formatProbabilityAsPercentage(homeProb);
+  let awayPct = formatProbabilityAsPercentage(awayProb);
+  // Only complementary odds share a rounding remainder. Never invent missing odds.
+  if (homePct != null && awayPct != null && Math.abs(homeProb + awayProb - 1) < 1e-9) {
+    if (homeProb >= awayProb) awayPct = 100 - homePct;
+    else homePct = 100 - awayPct;
+  }
+
   return {
     hasScoreDetails,
     homeScore,
     awayScore,
-    homePct: formatProbabilityAsPercentage(homeProb),
-    awayPct: formatProbabilityAsPercentage(awayProb),
+    homePct,
+    awayPct,
   };
+}
+
+// Keep the score margin consistent with the displayed points. Win probabilities
+// are a separate model output and may favor the other side in a close game.
+function ScoreSummary({ awayTeam, homeTeam, awayScore, homeScore }) {
+  if (!Number.isFinite(awayScore) || !Number.isFinite(homeScore)) return null;
+  const away = showScore(awayScore);
+  const home = showScore(homeScore);
+  const margin = Math.abs(away - home);
+  const edge = margin ? `${away > home ? awayTeam : homeTeam} by ${margin}` : 'Even score';
+
+  return (
+    <div className={styles.readout} role="group" aria-label="Projected score margin and total">
+      <strong>{edge}</strong>
+      <span> Total <b>{away + home} pts</b></span>
+    </div>
+  );
 }
 
 /**
@@ -171,6 +197,8 @@ const derivePredictionMeta = (prediction) => {
  * @property {string} [status]
  * @property {React.ReactNode} [icon]
  * @property {number} [progress]
+ * @property {boolean} [starred]
+ * @property {() => void} [onStar]
  * @property {boolean} [loading]
  * @property {string} [error]
  * @property {() => void} [onClick]
@@ -186,6 +214,8 @@ export default function Card({
   prediction,
   title,
   status,
+  starred = false,
+  onStar,
   icon,
   progress,
   loading = false,
@@ -246,6 +276,13 @@ export default function Card({
                 <strong>{localTime.format(kickoff)}</strong>
               </time>
             ) : <span>Kickoff TBD</span>}
+            {onStar && (
+              <button type="button" className={styles.star} aria-pressed={starred} onClick={onStar}
+                aria-label={`Star ${awayTeam} at ${homeTeam}`}
+                title={starred ? 'Remove from starred games' : 'Star this game on this browser'}>
+                <Star filled={starred} />
+              </button>
+            )}
             {kickoffHasPassed && <small>Kickoff passed</small>}
           </div>
         </header>
@@ -276,9 +313,14 @@ export default function Card({
                   </div>
                 </th>
                 {hasProbability && <td>
-                  <span className={chance > 50 ? styles.favorite : undefined}>
-                    {chance == null ? '—' : `${chance}%`}
-                  </span>
+                  {chance == null ? '—' : (
+                    <span className={styles.chance} data-favorite={chance > 50}>
+                      {chance}%
+                      <span className={styles.chanceTrack} aria-hidden="true">
+                        <span style={{ width: `${chance}%` }} />
+                      </span>
+                    </span>
+                  )}
                 </td>}
                 {hasScoreDetails && <td className={styles.points}>{showScore(score)}</td>}
               </tr>
@@ -313,9 +355,7 @@ export default function Card({
                 <button type="button" className="profile-link" onClick={onClick}>Retry save</button>
               </div> : prediction?.kind && <small>{prediction.kind === 'pregame' ? 'Pregame' : 'Replay'} · Saved</small>}
               <div className={styles.summary}>
-                {Number.isFinite(awayScore) && Number.isFinite(homeScore) && (
-                  <span>Projected total <strong>{showScore(awayScore) + showScore(homeScore)} pts</strong></span>
-                )}
+                <ScoreSummary awayTeam={awayTeam} homeTeam={homeTeam} awayScore={awayScore} homeScore={homeScore} />
                 {typeof onReset === 'function' && (
                   <button type="button" className={styles.resetButton}
                     onClick={() => onReset(matchup)} aria-label="Reset prediction">

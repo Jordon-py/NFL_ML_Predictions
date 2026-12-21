@@ -2,12 +2,12 @@
   min-width: 0;
   position: relative;
   isolation: isolate;
-  padding: .9rem 1rem .85rem;
+  padding: .48rem 1rem .9rem;
   container: matchup / inline-size;
   overflow: hidden;
   border-radius: 16px;
-  border: 1px solid #314967;
-  background: linear-gradient(160deg, #0d2036, #070f1c 75%);
+  border: 1px solid var(--rule);
+  background: linear-gradient(145deg, #132332, #0c1722 78%);
   color: #f4f8ff;
   box-shadow: 0 8px 18px #0003;
   transition: border-color 150ms ease;
@@ -74,14 +74,31 @@ div.cardInner {
 
 .kickoffRow {
   display: grid;
-  gap: .4rem;
-  padding-bottom: .8rem;
-  border-bottom: 1px solid #334962;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .1rem .45rem;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--rule);
   color: #cadcf2;
-  font: 600 .93rem/1.4 var(--font-sans);
+  font: 550 .86rem/1.4 var(--font-sans);
 }
 
+.star {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--mist);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.star:hover { background: #ffffff0b; }
+.star[aria-pressed="true"] { color: var(--focus); }
+
 .kickoffRow small {
+  grid-column: 1 / -1;
   color: #ffd28b;
   font-weight: 600;
 }
@@ -94,7 +111,7 @@ div.cardInner {
   font-variant-numeric: tabular-nums;
 }
 
-.kickoffTime strong { color: #a2e1ff; }
+.kickoffTime strong { color: var(--ink); font-weight: 650; }
 
 .srOnly {
   position: absolute;
@@ -115,7 +132,7 @@ div.cardInner {
 .scoreboard th:first-child { text-align: left; }
 .scoreboard :is(th, td):not(:first-child) { width: 3.65rem; white-space: nowrap; }
 .scoreboard thead th, .teamMeta {
-  font: 700 .7rem/1.3 var(--font-sans);
+  font: 650 .72rem/1.3 var(--font-sans);
   letter-spacing: .08em;
   color: #a8bed9;
   text-transform: uppercase;
@@ -140,7 +157,18 @@ div.cardInner {
 .logoFallback { font-size: .74rem; }
 .scoreboard td { color: #c3d5e9; }
 .scoreboard .points { color: white; font-weight: 750; font-size: 1.72rem; }
-.favorite { color: #6aebcd; }
+.chance {
+  display: inline-grid;
+  gap: .35rem;
+  vertical-align: middle;
+  width: 3.15rem;
+  font-size: .96rem;
+  font-weight: 650;
+  color: #bfd2e4;
+}
+.chance[data-favorite="true"] { color: var(--mint); }
+.chanceTrack { background: #36495c; height: 4px; border-radius: 4px; overflow: hidden; }
+.chanceTrack span { display: block; height: 100%; background: currentColor; border-radius: inherit; }
 .gameCardFooter { overflow-wrap: anywhere; }
 .gameCardFooter small { color: #abc3de; }
 .summary {
@@ -153,7 +181,10 @@ div.cardInner {
   font-size: .9rem;
   font-variant-numeric: tabular-nums;
 }
-.summary strong { padding-left: .35rem; color: #fff; }
+.readout { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding-block: .5rem; }
+.readout span { border-left: 1px solid #496379; padding-left: .75rem; }
+.readout strong, .readout b { color: var(--ink); font-weight: 680; }
+.readout b { margin-left: .12rem; }
 .resetButton {
   margin-left: auto;
   border: none;
@@ -170,9 +201,9 @@ div.cardInner {
 .predictButton {
   min-height: 46px;
   cursor: pointer;
-  border: 1px solid #437ca8;
+  border: 1px solid #355369;
   border-radius: .7rem;
-  background: #163958;
+  background: #193247;
   color: #e8f6ff;
   font: 700 .91rem/1.3 var(--font-sans);
 }
@@ -180,6 +211,11 @@ div.cardInner {
 .predictButton:disabled { opacity: .6; cursor: not-allowed; }
 .card :focus-visible { outline: 3px solid #ffdc86; outline-offset: 2px; }
 @container matchup (max-width: 322px) {
+  .chance { width: 2.6rem; font-size: .9rem; }
+  .summary { font-size: .81rem; }
+  .readout { gap: .45rem; }
+  .readout span { padding-left: .45rem; }
+  .resetButton { padding-inline: .22rem; }
   .team { gap: .48rem; }
   .logoFrame { width: 2.45rem; }
   .teamName { font-size: .88rem; }
@@ -229,8 +265,8 @@ div.cardInner {
 }
 
 .hasPrediction {
-  border-color: #3d897c;
-  box-shadow: inset 0 3px #50d6b8;
+  border-color: #366660;
+  box-shadow: inset 0 2px var(--mint);
 }
 
 .premiumButton {
