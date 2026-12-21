@@ -96,6 +96,7 @@ _route("/admin/retrain/{job_id}", svc.get_retrain_job_status, ["GET"], response_
 _route("/admin/promote/{job_id}", svc.promote_retrain_job, ["POST"], response_model=svc.PromoteResponse)
 
 _route("/schedule", svc.get_schedule_slice, ["GET"], response_model=List[svc.ScheduleGameResponse])
+_route("/schedule/forecasts", svc.get_week_forecasts, ["GET"])
 _route("/schedule/next-week", svc.get_next_week_schedule, ["GET"], response_model=List[svc.ScheduleGameResponse])
 _route("/api/predict/next-week", svc.get_next_week_prediction_inputs, ["GET"])
 _route("/predict/next-week", svc.get_next_week_prediction_inputs, ["GET"])

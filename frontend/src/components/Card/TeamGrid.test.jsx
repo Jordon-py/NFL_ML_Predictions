@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TeamGrid from "./TeamGrid.jsx";
@@ -28,6 +28,7 @@ const games = [
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe("TeamGrid slate filters", () => {
@@ -141,4 +142,77 @@ it("distinguishes a historical forecast from a pregame forecast", () => {
   expect(screen.getAllByRole("button", { name: "Run historical forecast" })).toHaveLength(2);
   expect(screen.getAllByText("A forecast run now is not a pregame prediction.")).toHaveLength(2);
   expect(screen.queryByRole("button", { name: "Generate prediction" })).toBeNull();
+});
+
+it("finds both teams by code, fallback name, matchup, or venue and clears with Escape", () => {
+  render(<TeamGrid games={games} />);
+  const search = screen.getByRole("searchbox");
+  for (const query of ["Bills", "BUF vs. KC", "chiefs @ bills", "Highmark Stadium", "Kansas City"]) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText("Buffalo Bills")).toBeTruthy();
+  }
+  fireEvent.change(search, { target: { value: "DAL vs BUF" } });
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+});
+
+it("distinguishes short team codes from names and accepts legacy abbreviations", () => {
+  render(<TeamGrid games={[
+    { ...games[0], home_abbr: "NYJ", away_abbr: "BUF" },
+    { ...games[1], home_abbr: "NE", away_abbr: "LAR" },
+  ]} />);
+  for (const query of ["NE", "STL", "LA @ NE", "Los Angeles Rams"]) {
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText("New England Patriots")).toBeTruthy();
+  }
+});
+
+it("filters future games, scopes bulk actions, and updates automatically when kickoff passes", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2025-09-07T20:24:59Z"));
+  const onPredictAll = vi.fn();
+  render(<TeamGrid games={games} onPredictAll={onPredictAll} />);
+  const select = screen.getByLabelText("Filter games by kickoff");
+  fireEvent.change(select, { target: { value: "upcoming" } });
+  expect(screen.getByText("Buffalo Bills")).toBeTruthy();
+  expect(screen.queryByText("Dallas Cowboys")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Predict visible" }));
+  expect(onPredictAll.mock.lastCall[0].map((game) => game.away_team)).toEqual(["KC"]);
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Predict visible" }).disabled).toBe(true);
+  fireEvent.change(select, { target: { value: "past" } });
+  expect(screen.getAllByText("Kickoff passed", { selector: "article small" })).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(select.value).toBe("all");
+});
+
+it("keeps undated games out of both time filters and displays a timezone on valid games", () => {
+  const { container } = render(<TeamGrid games={[games[0], { ...games[1], kickoff: "invalid" }]} />);
+  const date = container.querySelector("time");
+  expect(date.dateTime).toBe(new Date(games[0].kickoff).toISOString());
+  const local = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  expect(date.textContent).toContain(local.format(new Date(games[0].kickoff)));
+  const select = screen.getByLabelText("Filter games by kickoff");
+  for (const value of ["upcoming", "past"]) {
+    fireEvent.change(select, { target: { value } });
+    expect(screen.queryByText("Dallas Cowboys")).toBeNull();
+  }
+  fireEvent.change(select, { target: { value: "unknown" } });
+  expect(screen.getByText("Kickoff TBD")).toBeTruthy();
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+});
+
+it("shows weekly progress even when searches hide completed games", () => {
+  const props = { games, predictions: { "2025-1-BUF-KC": { home_score: 17 } } };
+  const { rerender } = render(<TeamGrid {...props} loading={{ "2025-1-PHI-DAL": true }} />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "DAL" } });
+  const bar = screen.getByRole("progressbar", { name: "Weekly predictions completed" });
+  expect([bar.value, bar.max]).toEqual([1, 2]);
+  expect(screen.getByText("1 of 2 predicted · 1 running · 1 shown")).toBeTruthy();
+  rerender(<TeamGrid {...props} predictions={{ ...props.predictions, "2025-1-PHI-DAL": { away_score: 14 } }} />);
+  expect([bar.value, bar.max]).toEqual([2, 2]);
 });

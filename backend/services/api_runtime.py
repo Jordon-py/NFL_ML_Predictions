@@ -4801,14 +4801,17 @@ def _serialize_schedule_rows(
     return results
 
 
-def _schedule_response(season: Optional[int] = None, week: Optional[int] = None) -> List[Dict[str, Any]]:
+def _schedule_response(
+    season: Optional[int] = None, week: Optional[int] = None, *, sync_scores: bool = True,
+) -> List[Dict[str, Any]]:
     """Serialize one schedule slice into the frontend-facing response shape."""
     df = _load_schedule_dataframe(requested_season=season)
     if df is None or df.empty:
         logging.warning("[Schedule] No schedule data available; returning empty list.")
         return []
 
-    state.sync_game_scores(schedule_df=df)
+    if sync_scores:
+        state.sync_game_scores(schedule_df=df)
     week_df, target_season, target_week = _select_schedule_slice(df, season=season, week=week)
     results = _serialize_schedule_rows(week_df, target_season, target_week)
     logging.info(
@@ -4831,6 +4834,36 @@ def get_schedule_slice(
 
 def get_next_week_schedule() -> List[Dict[str, Any]]:
     return _schedule_response()
+
+
+async def get_week_forecasts(
+    request: Request,
+    season: int = Query(..., ge=1990, le=2100),
+    week: int = Query(..., ge=1, le=22),
+) -> Dict[str, Any]:
+    """Score one week for the coach without commentary or user history writes."""
+    games = _schedule_response(season=season, week=week, sync_scores=False)
+    matchups = dict.fromkeys(
+        (_schedule_team_code(game, "home"), _schedule_team_code(game, "away"))
+        for game in games if game.get("season") == season and game.get("week") == week
+    )
+    summaries = []
+    for home, away in matchups:
+        if not home or not away:
+            continue
+        await asyncio.sleep(0)  # Give other requests a turn between games.
+        payload = PredictRequest(home_team=home, away_team=away, season=season, week=week)
+        try:
+            prediction = await _run_prediction(payload, request, summary_only=True)
+        except HTTPException as exc:
+            if exc.status_code >= 500:
+                raise
+            continue
+        summaries.append(_summarize_prediction_for_slate(prediction))
+    return {
+        "slate": {"season": season, "week": week, "game_count": len(matchups)},
+        "favorites": summaries,
+    }
 
 
 def get_next_week_prediction_inputs(request: Request) -> Dict[str, Any]:
@@ -5170,6 +5203,12 @@ async def chat_with_premium_ai(payload: PremiumChatRequest, request: Request) ->
 # /predict (final enhanced)
 # -------------------------------------------------------------------
 async def predict_game(payload: PredictRequest, request: Request) -> Dict[str, Any]:
+    return await _run_prediction(payload, request, summary_only=False)
+
+
+async def _run_prediction(
+    payload: PredictRequest, request: Request, *, summary_only: bool,
+) -> Dict[str, Any]:
     """
     Predict home/away score and win probability for a single game.
 
@@ -5221,6 +5260,8 @@ async def predict_game(payload: PredictRequest, request: Request) -> Dict[str, A
     )
     cached = state.get_cached_prediction(cache_key)
     if cached is not None:
+        if summary_only:
+            return cached
         cached = _attach_prediction_access_fields(dict(cached), request)
         state.last_prediction_at = datetime.now(timezone.utc)
         if _prediction_persistence_enabled(request):
@@ -5488,6 +5529,9 @@ async def predict_game(payload: PredictRequest, request: Request) -> Dict[str, A
         "mode": "production",
         "win_classifier_used": bool(clf_used),
     }
+    # Summary requests must never populate the full prediction cache or history.
+    if summary_only:
+        return result
     _attach_prediction_access_fields(result, request)
     result = await _apply_expert_prediction_layer(
         result,

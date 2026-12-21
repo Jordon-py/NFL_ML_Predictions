@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { premiumChat } from "../../api/client.js";
+import { getWeekForecasts, premiumChat } from "../../api/client.js";
 import { coachReply, shortcuts } from "./coachReplies.js";
 import "./WeekCoach.css";
 
@@ -30,14 +30,15 @@ export default function WeekCoach({ season, week, userId }) {
   }
 
   async function ask(request, retry = false) {
-    const { prompt: message, rank } = request;
+    const { rank } = request;
+    const message = request.label || request.prompt;
     if (!message || pending) return;
     setFailed(null);
     setPending(true);
-    if (!retry) setMessages((items) => [...items, { author: "You", text: request.label || message }]);
+    if (!retry) setMessages((items) => [...items, { author: "You", text: message }]);
     try {
-      const result = rank && weeklyResult.current
-        ? weeklyResult.current
+      const result = rank
+        ? weeklyResult.current ?? await getWeekForecasts(season, week)
         : await premiumChat(message, season, week, userId);
       const answer = coachReply(result, season, week, rank);
       if (!answer) {

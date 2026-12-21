@@ -1,13 +1,14 @@
 // File: frontend/src/components/Card/TeamGrid.jsx
 // Renders the weekly schedule grid, local slate filters, and delegates prediction actions to its parent.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Card from './Card.jsx';
 import {
   buildMatchupKey,
   getGameWeek,
   normalizeMatchup,
 } from '../../utils/gameUtils.js';
+import { gameMatchesSearch, kickoffStatus, kickoffTime } from '../../utils/matchupDisplay.js';
 import './TeamGrid.css';
 
 const STATUS_FILTERS = [
@@ -17,7 +18,23 @@ const STATUS_FILTERS = [
   { value: 'error', label: 'Needs retry' },
 ];
 
-const normalizeSearchText = (value) => (value ?? '').toString().trim().toLowerCase();
+// One timer for the whole week. Keep both cards and filters current at kickoff.
+function useKickoffClock(games) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const future = games.map((game) => kickoffTime(game.kickoff)).filter((time) => time > now);
+    if (!future.length) return;
+    const delay = Math.min(Math.min(...future) - Date.now(), 2 ** 31 - 1);
+    const timer = window.setTimeout(update, Math.max(0, delay));
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [games, now]);
+  return now;
+}
 
 function getGameStatus(game, predictions, loading, errors) {
   const key = buildMatchupKey(game);
@@ -26,29 +43,6 @@ function getGameStatus(game, predictions, loading, errors) {
   if (errors?.[key]) return 'error';
   if (predictions?.[key]) return 'predicted';
   return 'open';
-}
-
-function gameMatchesSearch(game, query) {
-  const normalizedQuery = normalizeSearchText(query);
-  if (!normalizedQuery) return true;
-
-  const matchup = normalizeMatchup(game);
-  const haystack = [
-    matchup.away_team,
-    matchup.home_team,
-    matchup.away_name,
-    matchup.home_name,
-    game?.away_abbr,
-    game?.home_abbr,
-    game?.away_team,
-    game?.home_team,
-    game?.stadium,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  return haystack.includes(normalizedQuery);
 }
 
 /**
@@ -67,7 +61,7 @@ function gameMatchesSearch(game, query) {
  * @param {boolean} [props.isBulkLoading]
  */
 export default function TeamGrid({
-  week = 10,
+  week,
   games = [],
   isLoading = false,
   predictions = {},
@@ -80,35 +74,29 @@ export default function TeamGrid({
 } = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [kickoffFilter, setKickoffFilter] = useState('all');
   const safeGames = Array.isArray(games) ? games : [];
-  const predictedCount = safeGames.filter((game) =>
-    getGameStatus(game, predictions, loading, errors) === 'predicted',
-  ).length;
-  const filteredGames = useMemo(
-    () =>
-      safeGames.filter((game) => {
-        const matchesSearch = gameMatchesSearch(game, searchQuery);
-        const gameStatus = getGameStatus(game, predictions, loading, errors);
-        const matchesStatus =
-          statusFilter === 'all' ||
-          (statusFilter === 'open' && gameStatus === 'open') ||
-          (statusFilter === 'predicted' && gameStatus === 'predicted') ||
-          (statusFilter === 'error' && gameStatus === 'error');
-        return matchesSearch && matchesStatus;
-      }),
-    [safeGames, searchQuery, statusFilter, predictions, loading, errors]
+  const now = useKickoffClock(safeGames);
+  const rows = safeGames.map((game) => ({
+    game,
+    status: getGameStatus(game, predictions, loading, errors),
+    kickoff: kickoffStatus(game.kickoff, now),
+  }));
+  const predictedCount = rows.filter((row) => row.status === 'predicted').length;
+  const runningCount = rows.filter((row) => row.status === 'loading').length;
+  const visible = rows.filter(({ game, status, kickoff }) =>
+    (kickoffFilter === 'all' || kickoffFilter === kickoff) &&
+    (statusFilter === 'all' || statusFilter === status) &&
+    gameMatchesSearch(game, searchQuery)
   );
-  const visiblePending = filteredGames.filter((game) =>
-    getGameStatus(game, predictions, loading, errors) === 'open',
-  );
-  const retryableGames = filteredGames.filter((game) => {
-    const key = buildMatchupKey(game);
-    return Boolean(key && errors?.[key] && !predictions?.[key] && !loading?.[key]);
-  });
-  const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== 'all';
+  const filteredGames = visible.map(({ game }) => game);
+  const visiblePending = visible.filter(({ status }) => status === 'open').map(({ game }) => game);
+  const retryableGames = visible.filter(({ status, game }) =>
+    status === 'error' && !predictions?.[buildMatchupKey(game)]
+  ).map(({ game }) => game);
+  const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== 'all' || kickoffFilter !== 'all';
 
-  // Prefer explicit week; fall back to first game; default to 10 as safe placeholder.
-  const safeWeek = week ?? getGameWeek(safeGames[0]) ?? 10;
+  const safeWeek = week ?? getGameWeek(safeGames[0]) ?? '—';
 
   // 1. Global "isLoading" state: show skeleton/spinner and skip the grid entirely.
   if (isLoading) {
@@ -116,7 +104,7 @@ export default function TeamGrid({
       <section className="team-grid" aria-busy="true">
         <header className="team-grid__header">
           <h2 className="team-grid__title">Week {safeWeek} Games</h2>
-          <p className="team-grid__subtitle">Loading schedule, team context, and prediction state...</p>
+          <p className="team-grid__subtitle">Loading matchups…</p>
         </header>
         <div className="team-grid__empty">
           <div className="team-grid__spinner" />
@@ -132,7 +120,7 @@ export default function TeamGrid({
         <header className="team-grid__header">
           <h2 className="team-grid__title">Week {safeWeek} Games</h2>
           <p className="team-grid__subtitle">
-            No games found for Week {safeWeek}. Try refreshing or checking your API.
+            No games found for Week {safeWeek}. Try another week.
           </p>
         </header>
         <div className="team-grid__empty">
@@ -152,11 +140,14 @@ export default function TeamGrid({
       data-week={safeWeek}
     >
       <header className="team-grid__header">
-        <div>
+        <div className="team-grid__summary">
           <h2 className="team-grid__title">Matchups</h2>
           <p className="team-grid__subtitle" aria-live="polite">
-            {filteredGames.length} of {safeGames.length} games · {predictedCount} predicted
+            {predictedCount} of {safeGames.length} predicted
+            {runningCount > 0 && ` · ${runningCount} running`}
+            {hasActiveFilters && ` · ${filteredGames.length} shown`}
           </p>
+          <progress aria-label="Weekly predictions completed" value={predictedCount} max={safeGames.length} />
         </div>
         <div className="team-grid__actions">
           {retryableGames.length > 0 && (
@@ -188,7 +179,10 @@ export default function TeamGrid({
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Team, code, or stadium"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setSearchQuery('');
+            }}
+            placeholder="Try Bills, KC @ BUF or a stadium"
             aria-label="Search games by team or stadium"
           />
         </label>
@@ -208,6 +202,17 @@ export default function TeamGrid({
           </select>
         </label>
 
+        <label className="team-grid__filter">
+          <span>Kickoff</span>
+          <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
+            aria-label="Filter games by kickoff">
+            <option value="all">All kickoffs</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="past">Kickoff passed</option>
+            {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
+          </select>
+        </label>
+
         {hasActiveFilters ? (
           <button
             type="button"
@@ -215,6 +220,7 @@ export default function TeamGrid({
             onClick={() => {
               setSearchQuery('');
               setStatusFilter('all');
+              setKickoffFilter('all');
             }}
           >
             Clear filters
@@ -226,7 +232,7 @@ export default function TeamGrid({
         <div className="team-grid__empty team-grid__empty--filtered" role="status">
           <strong>No games match these filters.</strong>
           <p className="team-grid__empty-text">
-            Clear the search or switch status to All games to return to the full slate.
+            Choose Clear filters to see all games this week.
           </p>
         </div>
       ) : null}
@@ -244,6 +250,7 @@ export default function TeamGrid({
             <Card
               key={key}
               matchup={matchup}
+              now={now}
               prediction={prediction}
               loading={isGameLoading}
               error={errorMessage}

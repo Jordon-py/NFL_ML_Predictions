@@ -3773,6 +3773,9 @@ def get_schedule_by_query(
     return _schedule_response(season=season, week=week)
 
 
+app.get("/schedule/forecasts")(svc_runtime.get_week_forecasts)
+
+
 @app.get("/schedule/next-week", response_model=List[ScheduleGameResponse])
 def get_schedule() -> List[Dict[str, Any]]:
     return _schedule_response()
