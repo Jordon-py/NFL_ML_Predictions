@@ -14,6 +14,8 @@ on:
       - 'backend/tests/test_weekly_shadow.py'
       - 'backend/scripts/total_distribution_shadow.py'
       - 'backend/tests/test_total_distribution_shadow.py'
+      - 'backend/scripts/volatility_total_range.py'
+      - 'backend/tests/test_volatility_total_range.py'
       - 'requirements.txt'
 
 permissions:
@@ -46,7 +48,7 @@ jobs:
         run: |
           grep -E '^(joblib|numpy|pandas|pytest|scikit-learn|scipy|threadpoolctl)==' requirements.txt > "$RUNNER_TEMP/training-requirements.txt"
           python -m pip install -r "$RUNNER_TEMP/training-requirements.txt"
-          python -m pytest backend/tests/test_weekly_shadow.py backend/tests/test_total_distribution_shadow.py -q
+          python -m pytest backend/tests/test_weekly_shadow.py backend/tests/test_total_distribution_shadow.py backend/tests/test_volatility_total_range.py -q
 
       - name: Refresh pregame data and fit candidate
         run: |
@@ -60,6 +62,9 @@ jobs:
           python -m backend.scripts.total_distribution_shadow \
             --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
             --output "$RUNNER_TEMP/nfl-weekly-candidate/total_distribution_shadow.json"
+          python -m backend.scripts.volatility_total_range \
+            --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
+            --output "$RUNNER_TEMP/nfl-weekly-candidate/volatility_total_range_shadow.json"
           git diff --exit-code -- backend/models
 
       - name: Save offline candidate, report and prospective forecasts
