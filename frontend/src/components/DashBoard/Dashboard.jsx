@@ -64,7 +64,8 @@ export default function Dashboard({
   const safePredictions = predictions && typeof predictions === "object" ? predictions : {};
   const safeLoading = loading && typeof loading === "object" ? loading : {};
   const safeErrors = errors && typeof errors === "object" ? errors : {};
-  const userId = authSession?.userId || null;
+  const userId = authSession?.local ? null : authSession?.userId || null;
+  const [saveIssue, setSaveIssue] = useState("");
 
   // Browser history can change the active schedule without a button press.
   useEffect(() => {
@@ -75,6 +76,12 @@ export default function Dashboard({
 
   const loadedSeason = Number(safeGames[0]?.season ?? seasonContext?.current_season);
   const weekValue = getGameWeek(safeGames[0]) ?? week ?? seasonContext?.display_week;
+  const saveWeek = authSession?.saveWeek;
+  useEffect(() => {
+    if (safeGames.length && !scheduleLoading && !scheduleError && loadedSeason > 0 && weekValue > 0) {
+      saveWeek?.(loadedSeason, Number(weekValue));
+    }
+  }, [loadedSeason, weekValue, scheduleLoading, scheduleError, safeGames.length, saveWeek]);
   const weekLabel = weekValue > 0 ? `Week ${weekValue}` : "Upcoming";
 
   useEffect(() => {
@@ -133,11 +140,18 @@ export default function Dashboard({
 
     try {
       const payload = buildPredictPayload(game);
-      const prediction = await predictGame(payload, userId);
+      const prediction = authSession?.local
+        ? await predictGame(payload, null, { local: true })
+        : await predictGame(payload, userId);
       const predictionKey = buildMatchupKey(prediction);
       setPrediction?.(key, prediction);
       if (predictionKey && predictionKey !== key) {
         setPrediction?.(predictionKey, prediction);
+      }
+      if (authSession?.local) {
+        const result = authSession.saveForecast(prediction);
+        if (!result.ok) setSaveIssue(result.message);
+        return;
       }
       let refreshedFromServer = false;
       if (typeof refreshHistory === "function") {
@@ -300,6 +314,9 @@ export default function Dashboard({
           </div>
         </section>
 
+        {saveIssue && <p role="alert" className="dashboard__notice">
+          Forecast not saved. {saveIssue}
+        </p>}
         {scheduleError ? (
           <section className="dashboard__notice dashboard__notice--error" role="alert">
             <p>

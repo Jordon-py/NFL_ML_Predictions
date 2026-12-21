@@ -417,3 +417,23 @@ describe("transport and slate safeguards", () => {
     expect(rows[0]).toMatchObject(home);
   });
 });
+
+it("keeps browser-only predictions and public result requests free of profile data", async () => {
+  const request = vi.fn().mockResolvedValue(jsonResponse([]));
+  vi.stubGlobal("fetch", request);
+  try {
+    const { predictGame, getCompletedScores, buildHistorySummaryFromEntries } = await import("./client.js");
+    const game = { home_team: 'BUF', away_team: 'KC', season: 2026, week: 16 };
+    await predictGame({ ...game, name: "Local Fan" }, "local-identity", { local: true });
+    await getCompletedScores(2026);
+    expect(request.mock.calls[0][0]).toMatch(/\/predict\/preview$/);
+    expect(request.mock.calls[1][0]).toMatch(/\/schedule\/results\?season=2026$/);
+    expect(JSON.stringify(request.mock.calls)).not.toMatch(/local-identity|Local Fan|X-User-Id/);
+    const summary = buildHistorySummaryFromEntries([
+      { ...game, home_score: 23, away_score: 25, home_win_probability: .6, final_home_score: 10, final_away_score: 0 },
+      { ...game, final_home_score: null, final_away_score: null },
+      { ...game, home_score: 14, away_score: 19, final_home_score: 17, final_away_score: 17 },
+    ]);
+    expect(summary).toMatchObject({ total_predictions: 3, resolved_games: 2, win_rate: 1 });
+  } finally { vi.unstubAllGlobals(); }
+});

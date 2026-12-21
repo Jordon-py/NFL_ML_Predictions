@@ -7,7 +7,7 @@
 // Notes: Initializes the shared prediction state hook at the top level.
 // ==========================================
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   BrowserRouter as Router,
   Navigate,
@@ -19,7 +19,6 @@ import {
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAuthSession } from './hooks/useAuthSession';
-import NavBar from './components/NavBar/NavBar';
 import { parseSlateLink, slatePath } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
@@ -27,27 +26,7 @@ const HistoryPage = lazy(() => import('./components/HistoryPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 
-function SettingsPage({ authSession, onSignOut }) {
-  return (
-    <div className="settings-page-shell">
-      <NavBar authSession={authSession} onSignOut={onSignOut} />
-      <main className="settings-page">
-        <div className="settings-page__card">
-          <p className="settings-page__eyebrow">Account</p>
-          <h1>Keep your forecasting workspace organized.</h1>
-          <p>
-            Your recent forecasts stay tied to this email on this device, so you can return to
-            the dashboard, review history, and pick up where you left off.
-          </p>
-          <p>
-            When you are finished, sign out to clear the active session and start fresh the next
-            time you open the app.
-          </p>
-        </div>
-      </main>
-    </div>
-  );
-}
+const SettingsPage = lazy(() => import('./pages/ProfilePage'));
 
 function NotFoundPage({ isSignedIn }) {
   return (
@@ -157,12 +136,13 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
 function ProtectedAppShell({ authSession, onSignOut }) {
   const location = useLocation();
 
-  // Redirect anonymous visitors back to the landing page while preserving the intent.
+  // Capture only incoming links. An explicit sign-out must not carry one person's route to the next.
+  const [incoming] = useState(() => authSession.isAuthenticated ? null : location.pathname + location.search);
   if (!authSession.isAuthenticated) {
-    return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
+    return <Navigate to="/" replace state={incoming ? { from: incoming } : null} />;
   }
 
-  return <PredictionAppRoutes authSession={authSession} onSignOut={onSignOut} />;
+  return <PredictionAppRoutes key={authSession.userId} authSession={authSession} onSignOut={onSignOut} />;
 }
 
 function App() {
@@ -172,6 +152,7 @@ function App() {
     <ErrorBoundary>
       <Router>
         <div className="app-container">
+          {authSession.warning && <div role="alert" className="profile-warning">{authSession.warning}</div>}
           <Suspense fallback={<div role="status" aria-live="polite">Loading...</div>}>
             <Routes>
               <Route
@@ -179,7 +160,6 @@ function App() {
                 element={(
                   <LandingPage
                     authSession={authSession}
-                    onSignIn={authSession.signIn}
                     onSignOut={authSession.signOut}
                   />
                 )}

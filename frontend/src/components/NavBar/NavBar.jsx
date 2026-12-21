@@ -7,8 +7,9 @@
 // Notes: Presentation-focused component.
 // ==========================================
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { ProfileBadge } from '../Profiles';
 import './NavBar.css';
 
 const NAV_ITEMS = [
@@ -64,16 +65,7 @@ function NavBar({ state = {}, authSession, onSignOut }) {
   const healthLabel = state?.healthLabel || `Service: ${health?.status ?? 'unknown'}`;
   const canSignOut = typeof onSignOut === 'function' && authSession?.isAuthenticated;
 
-  const userInitials = useMemo(() => {
-    const name = authSession?.user?.name || authSession?.user?.email || 'NF';
-    return name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('');
-  }, [authSession?.user?.email, authSession?.user?.name]);
-
+  const resume = authSession?.user?.slate;
   const handleSignOut = () => {
     if (!canSignOut) return;
     onSignOut();
@@ -107,7 +99,8 @@ function NavBar({ state = {}, authSession, onSignOut }) {
                 key={item.to}
                 className={({ isActive }) => `navBar__link ${isActive ? 'is-active' : ''}`}
                 end={item.end}
-                to={item.to}
+                to={item.to === '/app' && resume ? `/app?season=${resume.season}&week=${resume.week}` : item.to}
+                onClick={() => setIsMenuOpen(false)}
               >
                 {item.label}
               </NavLink>
@@ -121,12 +114,11 @@ function NavBar({ state = {}, authSession, onSignOut }) {
             </div>
 
             {authSession?.isAuthenticated ? (
-              <div className="navBar__user">
-                <span className="navBar__avatar" aria-hidden="true">{userInitials}</span>
-                <span className="navBar__userCopy">
-                  <strong>{authSession.user?.name}</strong>
-                </span>
-              </div>
+              <NavLink className="navBar__user" to="/settings" onClick={() => setIsMenuOpen(false)}
+                aria-label={`Manage or switch profiles, ${authSession.user.name}`}>
+                <ProfileBadge {...authSession.user} />
+                <span className="navBar__userCopy"><strong>{authSession.user.name}</strong></span>
+              </NavLink>
             ) : null}
 
             {canSignOut ? (

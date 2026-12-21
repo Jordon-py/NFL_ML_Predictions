@@ -1,0 +1,49 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ProfileForm, ProfilePicker } from '../components/Profiles';
+import NavBar from '../components/NavBar/NavBar';
+import { profileDestination } from '../utils/localProfiles';
+
+export default function ProfilePage({ authSession, onSignOut }) {
+  const { user } = authSession;
+  const navigate = useNavigate();
+  const [removing, setRemoving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function edit(fields) {
+    const result = authSession.editProfile(fields);
+    setMessage(result.ok ? 'Profile saved.' : '');
+    return result;
+  }
+
+  function remove() {
+    const result = authSession.removeProfile();
+    if (result.ok) navigate('/', { replace: true });
+    else setMessage(result.message);
+  }
+
+  return <>
+    <NavBar authSession={authSession} onSignOut={onSignOut} />
+    <main className="profile-account">
+      <h1>Your profile</h1>
+      <div className="profile-columns">
+        <section className="profile-panel" aria-label="Edit profile">
+          <h2>{user.name}</h2>
+          <div className="profile-shortcuts">
+            <Link to="/history">{user.history.length} saved forecasts</Link>
+            <Link to={profileDestination(user)}>{user.slate ? `Resume Week ${user.slate.week}` : 'View games'} →</Link>
+          </div>
+          <ProfileForm key={user.name + user.color} profile={user} onSubmit={edit} action="Save changes" />
+          {message && <p role="status">{message}</p>}
+          {removing ? <div className="profile-confirm">
+            <p>Remove {user.name} and all {user.history.length} saved forecasts from this browser? This cannot be undone.</p>
+            <button type="button" className="profile-link" onClick={() => setRemoving(false)}>Cancel</button>
+            <button type="button" className="profile-link danger" onClick={remove}>Yes, remove profile</button>
+          </div> : <button type="button" className="profile-link danger"
+            onClick={() => { setRemoving(true); setMessage(''); }}>Remove profile</button>}
+        </section>
+        <ProfilePicker session={authSession} account />
+      </div>
+    </main>
+  </>;
+}

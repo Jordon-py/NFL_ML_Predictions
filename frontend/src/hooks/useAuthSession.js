@@ -1,87 +1,134 @@
-// ==========================================
-// File: frontend/src/hooks/useAuthSession.js
-// Role: React hook for UI state management.
-// Input Data: Hook params and state.
-// Output Data: State values and actions.
-// Dependencies: react
-// Notes: Consumed by App routing and landing/auth UI.
-// ==========================================
+import { useCallback, useEffect, useState } from 'react';
+import { MAX_HISTORY_ENTRIES, PREDICTION_HISTORY_KEY } from '../utils/predictionContextUtils';
+import {
+  ACTIVE_PROFILE, OLD_SESSION, PROFILE_PREFIX, createProfile, readDirectory, readProfile,
+  savedForecast, validateProfile, withResults, writeProfile,
+} from '../utils/localProfiles';
 
-import { useCallback, useMemo, useState } from 'react';
-
-const STORAGE_KEY = 'nfl_predict_local_session_v1';
-
-function readStoredSession() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw);
-    if (!parsed?.email || !parsed?.name) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+function failure(error) {
+  if (error?.name === 'QuotaExceededError') return 'Browser storage is full. Free up space and try again.';
+  if (error?.name === 'Error') return error.message;
+  return 'Could not access saved profiles. Check that this browser allows site data.';
 }
 
-function buildDisplayName(email) {
-  const prefix = (email || '').split('@')[0] || 'Analyst';
-  const formatted = prefix.replace(/[._-]+/g, ' ').trim();
-  return formatted
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
+function initialId() {
+  try { return sessionStorage.getItem(ACTIVE_PROFILE); } catch { return null; }
 }
 
 export function useAuthSession() {
-  const [session, setSession] = useState(() => readStoredSession());
+  const [directory, setDirectory] = useState(readDirectory);
+  const [active, setActive] = useState(initialId);
+  const [notice, setNotice] = useState('');
+  const user = directory.profiles.find((p) => p.id === active) || null;
 
-  const signIn = useCallback((email, password) => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    const normalizedPassword = (password || '').trim();
-
-    if (!normalizedEmail || !normalizedEmail.includes('@')) {
-      return { ok: false, message: 'Enter a valid email address.' };
-    }
-    if (normalizedPassword.length < 6) {
-      return { ok: false, message: 'Enter a local passphrase with at least 6 characters.' };
-    }
-
-    // This is intentionally local-only session state until a real auth backend exists.
-    const nextSession = {
-      email: normalizedEmail,
-      name: buildDisplayName(normalizedEmail),
-      signedInAt: new Date().toISOString(),
-    };
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-    } catch {
-      return { ok: false, message: 'Unable to save your session on this device.' };
-    }
-
-    setSession(nextSession);
-    return { ok: true };
+  const refresh = useCallback(() => {
+    const next = readDirectory();
+    setDirectory(next);
+    setActive((id) => next.profiles.some((p) => p.id === id) ? id : null);
   }, []);
 
-  const signOut = useCallback(() => {
+  const openProfile = useCallback((id) => {
     try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Local sign-out should still proceed even if storage cleanup fails.
+      const profile = readProfile(id);
+      if (!profile) throw new Error('This profile is no longer available.');
+      writeProfile({ ...profile, lastUsed: Date.now() });
+      sessionStorage.setItem(ACTIVE_PROFILE, id);
+      setActive(id);
+      setNotice('');
+      refresh();
+      return { ok: true, profile };
+    } catch (error) {
+      refresh();
+      return { ok: false, message: failure(error) };
     }
-    setSession(null);
-  }, []);
+  }, [refresh]);
 
-  return useMemo(
-    () => ({
-      user: session,
-      userId: session?.email || null,
-      isAuthenticated: Boolean(session),
-      signIn,
-      signOut,
-    }),
-    [session, signIn, signOut],
-  );
+  useEffect(() => {
+    function sync(event) {
+      if (!event.key || event.key.startsWith(PROFILE_PREFIX)) refresh();
+    }
+    window.addEventListener('storage', sync);
+    // Migrate an already open v1 session once. Keep its old history intact for rollback.
+    try {
+      const raw = localStorage.getItem(OLD_SESSION);
+      if (raw && !initialId()) {
+        const old = JSON.parse(raw);
+        if (typeof old?.email === 'string' && old.email.includes('@') && old.name) {
+          const email = old.email.trim().toLowerCase();
+          const saved = JSON.parse(localStorage.getItem(PREDICTION_HISTORY_KEY + ':' + email) || '[]');
+          const profile = createProfile({ name: String(old.name).slice(0, 28), color: 'Sky' },
+            Array.isArray(saved) && saved.length ? email : '');
+          if (openProfile(profile.id).ok) localStorage.removeItem(OLD_SESSION);
+        }
+      }
+    } catch {
+      setNotice('Your earlier data was left in place. Choose a profile or create a new one.');
+    }
+    return () => window.removeEventListener('storage', sync);
+  }, [openProfile, refresh]);
+
+  function signOut() {
+    try { sessionStorage.removeItem(ACTIVE_PROFILE); } catch { /* Always leave the current profile. */ }
+    setActive(null);
+    setNotice('');
+  }
+
+  function addProfile(fields, email) {
+    try {
+      const profile = createProfile(fields, email);
+      const result = openProfile(profile.id);
+      if (!result.ok) {
+        localStorage.removeItem(PROFILE_PREFIX + profile.id);
+        refresh();
+      }
+      return result;
+    } catch (error) { return { ok: false, message: failure(error) }; }
+  }
+
+  // Read the latest record for each change. Late requests can never write to a different profile.
+  const update = useCallback((change) => {
+    try {
+      if (!active || initialId() !== active) throw new Error('The active profile changed.');
+      const current = readProfile(active);
+      if (!current) throw new Error('This profile is no longer available.');
+      const next = change(current);
+      if (next !== current) {
+        writeProfile(next);
+        refresh();
+      }
+      return { ok: true, profile: next };
+    } catch (error) { return { ok: false, message: failure(error) }; }
+  }, [active, refresh]);
+
+  const saveWeek = useCallback((season, week) => {
+    const result = update((p) => p.slate?.season === season && p.slate?.week === week
+      ? p : { ...p, slate: { season, week } });
+    if (!result.ok) setNotice(result.message);
+  }, [update]);
+
+  const saveForecast = useCallback((entry) => {
+    const row = savedForecast(entry);
+    if (!row) return { ok: false, message: 'The forecast could not be saved.' };
+    return update((p) => ({ ...p, history: [{ ...row, ts: new Date().toISOString() }, ...p.history]
+      .slice(0, MAX_HISTORY_ENTRIES) }));
+  }, [update]);
+  const applyResults = useCallback((rows) => update((p) => withResults(p, rows)), [update]);
+
+  function removeProfile() {
+    if (!user) return { ok: false, message: 'Choose a profile to remove.' };
+    try {
+      localStorage.removeItem(PROFILE_PREFIX + user.id);
+      signOut();
+      refresh();
+      return { ok: true };
+    } catch (error) { return { ok: false, message: failure(error) }; }
+  }
+
+  return {
+    ...directory, user, userId: user?.id ?? null, isAuthenticated: !!user, local: true,
+    warning: notice || directory.warning, signOut, addProfile, openProfile, removeProfile,
+    saveWeek, saveForecast, applyResults,
+    editProfile: (fields) => update((p) => ({ ...p, ...validateProfile(fields, p.id) })),
+    clearHistory: () => update((p) => ({ ...p, history: [] })),
+  };
 }

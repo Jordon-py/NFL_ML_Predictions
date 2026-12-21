@@ -19,8 +19,10 @@ from backend.schemas_pipeline_status import (
 )
 from backend.services import api_runtime as svc
 from backend.services.release_identity import get_release_identity
+from backend.routes.local_forecasts import router as local_forecasts
 
 router = APIRouter()
+router.include_router(local_forecasts)
 
 
 def _route(
