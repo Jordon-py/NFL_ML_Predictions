@@ -1,65 +1,126 @@
 {
-  "games": 222,
-  "covered": 222,
+  "games": 223,
+  "covered": 223,
   "weeks": 15,
-  "decisive": 220,
-  "v1": {
-    "team_mae": 7.93910370458711,
-    "total_mae": 11.358316611785638,
-    "margin_mae": 10.623158238245063,
-    "score_22_or_23": 0.40540540540540543,
-    "total_40_to_50": 0.9324324324324325,
-    "win_accuracy": 0.5136363636363637,
-    "brier": 0.27066544435808915
+  "decisive": 221,
+  "matchup-v1": {
+    "team_mae": 7.348603810808157,
+    "total_mae": 10.61590811148741,
+    "margin_mae": 9.401852678642719,
+    "team_rmse": 9.025238081120014,
+    "score_22_or_23": 0.23318385650224216,
+    "total_40_to_50": 0.8565022421524664,
+    "correct": 150,
+    "win_accuracy": 0.6787330316742082,
+    "brier": 0.2101123000641678
   },
-  "without_new_lines": {
-    "team_mae": 7.579588105890732,
-    "total_mae": 11.1080554827892,
-    "margin_mae": 9.623121814470533,
-    "score_22_or_23": 0.26126126126126126,
-    "total_40_to_50": 0.954954954954955,
-    "win_accuracy": 0.6363636363636364,
-    "brier": 0.21387305842053136,
-    "mae_change_vs_v1_week_bootstrap_95": {
-      "team": [
-        -0.6370335076564425,
-        -0.060494813562922085
-      ],
-      "total": [
-        -0.670717389318367,
-        0.11283623088686359
-      ],
-      "margin": [
-        -1.7831042486630135,
-        -0.2561157963782381
-      ]
-    }
+  "dataset_only": {
+    "team_mae": 7.341799009183243,
+    "total_mae": 10.605199161443585,
+    "margin_mae": 9.387994940393556,
+    "team_rmse": 9.015393827355116,
+    "score_22_or_23": 0.23542600896860988,
+    "total_40_to_50": 0.8071748878923767,
+    "correct": 151,
+    "win_accuracy": 0.6832579185520362,
+    "brier": 0.20988427320396216
   },
-  "matchup": {
-    "team_mae": 7.370674751770606,
-    "total_mae": 10.642087762556052,
-    "margin_mae": 9.42214161037404,
-    "score_22_or_23": 0.23198198198198197,
-    "total_40_to_50": 0.8558558558558559,
-    "win_accuracy": 0.6818181818181818,
-    "brier": 0.20959050836504037,
-    "mae_change_vs_v1_week_bootstrap_95": {
-      "team": [
-        -0.8431170599375248,
-        -0.2848733526290744
-      ],
-      "total": [
-        -1.2062188733923895,
-        -0.2919789149905373
-      ],
-      "margin": [
-        -1.992206013968509,
-        -0.4515309483737313
-      ]
-    }
+  "matchup-v2": {
+    "team_mae": 7.332746921284763,
+    "total_mae": 10.607745781281372,
+    "margin_mae": 9.33808962338727,
+    "team_rmse": 9.001035997250998,
+    "score_22_or_23": 0.21076233183856502,
+    "total_40_to_50": 0.7533632286995515,
+    "correct": 150,
+    "win_accuracy": 0.6787330316742082,
+    "brier": 0.20900708828401765
   },
-  "as_of": "2026-12-21T05:30:00Z",
+  "v1_no_current_lines": {
+    "team_mae": 7.562852818706235,
+    "total_mae": 11.092751369088335,
+    "margin_mae": 9.593588236816306,
+    "team_rmse": 9.313385215980515,
+    "score_22_or_23": 0.2645739910313901,
+    "total_40_to_50": 0.9551569506726457,
+    "correct": 140,
+    "win_accuracy": 0.6334841628959276,
+    "brier": 0.2140427767654906
+  },
+  "v2_no_current_lines": {
+    "team_mae": 7.519101447777759,
+    "total_mae": 11.06407075701801,
+    "margin_mae": 9.435188166248174,
+    "team_rmse": 9.244438615311749,
+    "score_22_or_23": 0.2533632286995516,
+    "total_40_to_50": 0.8116591928251121,
+    "correct": 144,
+    "win_accuracy": 0.6515837104072398,
+    "brier": 0.21165870101144565
+  },
+  "v2_minus_v1_week_bootstrap_95": {
+    "team": [
+      -0.05765857808560083,
+      0.024627486594000866
+    ],
+    "total": [
+      -0.11413233943502651,
+      0.1051150565064196
+    ],
+    "margin": [
+      -0.18302160806232323,
+      0.05687926998022862
+    ]
+  },
+  "as_of": "2026-12-21T19:51:00Z",
   "season": 2026,
-  "schedule_sha256": "5992d2edcbfcdc3b65231c1855150cd397bfa819acc6d9adc47c003b01fd2b45",
-  "limitation": "Retrospective. Archived lines may reflect later pregame information."
+  "historical": {
+    "scope": "Development diagnostic, refit yearly. Excludes target-game lines and legacy pipelines.",
+    "games": 1960,
+    "team_mae": {
+      "dataset_only": 7.440160561040264,
+      "matchup-v1": 7.496274854618762,
+      "matchup-v2": 7.437734653938081
+    },
+    "annual_team_mae": {
+      "2019": {
+        "dataset_only": 7.487715721512813,
+        "matchup-v1": 7.562253423637858,
+        "matchup-v2": 7.481505447514833
+      },
+      "2020": {
+        "dataset_only": 7.588653254538266,
+        "matchup-v1": 7.666262535938324,
+        "matchup-v2": 7.557644593966739
+      },
+      "2021": {
+        "dataset_only": 7.798024297602435,
+        "matchup-v1": 7.885822091761864,
+        "matchup-v2": 7.769809162980503
+      },
+      "2022": {
+        "dataset_only": 7.103775585096359,
+        "matchup-v1": 7.118454062016435,
+        "matchup-v2": 7.139639512792554
+      },
+      "2023": {
+        "dataset_only": 7.525300969757987,
+        "matchup-v1": 7.52898502549731,
+        "matchup-v2": 7.542794866930091
+      },
+      "2024": {
+        "dataset_only": 7.211608204228657,
+        "matchup-v1": 7.248811645890079,
+        "matchup-v2": 7.234114684978895
+      },
+      "2025": {
+        "dataset_only": 7.376205512119115,
+        "matchup-v1": 7.475719746188949,
+        "matchup-v2": 7.347084617819424
+      }
+    }
+  },
+  "schedule_sha256": "b1a208147f9a37172b646a8d336b7bada1bd04346486ea79ccbca512426c887a",
+  "training_sha256": "21f7b90041b73baf74162d49d9d3aaa7447b47ae417f7e3161963d8047fbcf6c",
+  "limitation": "Retrospective comparison. Model variants were examined on the same season. Archived pregame lines can be newer than the ones available to early users."
 }

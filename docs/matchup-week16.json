@@ -1,0 +1,279 @@
+{
+  "snapshot_cutoff_utc": "2026-12-21T19:51:00+00:00",
+  "schedule_sha256": "b1a208147f9a37172b646a8d336b7bada1bd04346486ea79ccbca512426c887a",
+  "scope": "Paired Week 16 forecasts computed before kickoff with the same inputs. Freeze these values regardless of later feed or line changes.",
+  "games": [
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "PHI",
+      "away_team": "HOU",
+      "kickoff_utc": "2026-12-25T01:15:00+00:00",
+      "matchup-v1": {
+        "home_score": 16.89464197,
+        "away_score": 22.14859385,
+        "home_win_probability": 0.3142358
+      },
+      "matchup-v2": {
+        "home_score": 15.80236702,
+        "away_score": 22.89613517,
+        "home_win_probability": 0.25969932
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "CHI",
+      "away_team": "GB",
+      "kickoff_utc": "2026-12-25T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 26.04629619,
+        "away_score": 22.72205794,
+        "home_win_probability": 0.62099231
+      },
+      "matchup-v2": {
+        "home_score": 27.31883321,
+        "away_score": 22.88768331,
+        "home_win_probability": 0.6579889
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "DEN",
+      "away_team": "BUF",
+      "kickoff_utc": "2026-12-25T21:30:00+00:00",
+      "matchup-v1": {
+        "home_score": 23.94555515,
+        "away_score": 26.34930697,
+        "home_win_probability": 0.41167659
+      },
+      "matchup-v2": {
+        "home_score": 24.54781545,
+        "away_score": 26.81420566,
+        "home_win_probability": 0.41710324
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "SEA",
+      "away_team": "LAR",
+      "kickoff_utc": "2026-12-26T01:15:00+00:00",
+      "matchup-v1": {
+        "home_score": 22.4169701,
+        "away_score": 19.2994428,
+        "home_win_probability": 0.61373951
+      },
+      "matchup-v2": {
+        "home_score": 22.4329561,
+        "away_score": 18.53955583,
+        "home_win_probability": 0.6399013
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "IND",
+      "away_team": "CIN",
+      "kickoff_utc": "2026-12-26T21:30:00+00:00",
+      "matchup-v1": {
+        "home_score": 23.18263438,
+        "away_score": 27.96854153,
+        "home_win_probability": 0.32940671
+      },
+      "matchup-v2": {
+        "home_score": 22.94428109,
+        "away_score": 29.59448003,
+        "home_win_probability": 0.2724891
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "MIN",
+      "away_team": "WAS",
+      "kickoff_utc": "2026-12-27T01:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 23.79592507,
+        "away_score": 17.7864354,
+        "home_win_probability": 0.70942915
+      },
+      "matchup-v2": {
+        "home_score": 24.21495058,
+        "away_score": 17.15918127,
+        "home_win_probability": 0.73922043
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "NO",
+      "away_team": "ARI",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 24.73112595,
+        "away_score": 20.35476182,
+        "home_win_probability": 0.65701916
+      },
+      "matchup-v2": {
+        "home_score": 24.63345113,
+        "away_score": 19.04672082,
+        "home_win_probability": 0.69529427
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "PIT",
+      "away_team": "CAR",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 21.53868845,
+        "away_score": 22.66941665,
+        "home_win_probability": 0.45811054
+      },
+      "matchup-v2": {
+        "home_score": 21.68142393,
+        "away_score": 22.33286109,
+        "home_win_probability": 0.47596921
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "BAL",
+      "away_team": "CLE",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 22.05273661,
+        "away_score": 19.96712643,
+        "home_win_probability": 0.57683251
+      },
+      "matchup-v2": {
+        "home_score": 21.56306932,
+        "away_score": 18.80513414,
+        "home_win_probability": 0.60043127
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "MIA",
+      "away_team": "LAC",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 19.61461976,
+        "away_score": 22.47794081,
+        "home_win_probability": 0.39524912
+      },
+      "matchup-v2": {
+        "home_score": 18.54209728,
+        "away_score": 22.66219685,
+        "home_win_probability": 0.35242146
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "NYJ",
+      "away_team": "NE",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 21.27162552,
+        "away_score": 20.45984428,
+        "home_win_probability": 0.5301078
+      },
+      "matchup-v2": {
+        "home_score": 21.64576894,
+        "away_score": 19.98214366,
+        "home_win_probability": 0.56110957
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "ATL",
+      "away_team": "TB",
+      "kickoff_utc": "2026-12-27T18:00:00+00:00",
+      "matchup-v1": {
+        "home_score": 20.82190148,
+        "away_score": 22.33448842,
+        "home_win_probability": 0.44406745
+      },
+      "matchup-v2": {
+        "home_score": 20.47254749,
+        "away_score": 22.81414352,
+        "home_win_probability": 0.41440567
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "LV",
+      "away_team": "TEN",
+      "kickoff_utc": "2026-12-27T21:05:00+00:00",
+      "matchup-v1": {
+        "home_score": 25.76192314,
+        "away_score": 23.69647612,
+        "home_win_probability": 0.5761013
+      },
+      "matchup-v2": {
+        "home_score": 26.11636548,
+        "away_score": 23.12953342,
+        "home_win_probability": 0.6085124
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "KC",
+      "away_team": "SF",
+      "kickoff_utc": "2026-12-27T21:25:00+00:00",
+      "matchup-v1": {
+        "home_score": 22.23214954,
+        "away_score": 24.12073821,
+        "home_win_probability": 0.43032641
+      },
+      "matchup-v2": {
+        "home_score": 23.49619102,
+        "away_score": 24.81938473,
+        "home_win_probability": 0.45130605
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "DAL",
+      "away_team": "JAX",
+      "kickoff_utc": "2026-12-28T01:20:00+00:00",
+      "matchup-v1": {
+        "home_score": 24.10321588,
+        "away_score": 27.96593488,
+        "home_win_probability": 0.36037316
+      },
+      "matchup-v2": {
+        "home_score": 24.92082141,
+        "away_score": 28.33265981,
+        "home_win_probability": 0.37664247
+      }
+    },
+    {
+      "season": 2026,
+      "week": 16,
+      "home_team": "DET",
+      "away_team": "NYG",
+      "kickoff_utc": "2026-12-29T01:15:00+00:00",
+      "matchup-v1": {
+        "home_score": 26.93341155,
+        "away_score": 21.50064923,
+        "home_win_probability": 0.6914591
+      },
+      "matchup-v2": {
+        "home_score": 28.7693531,
+        "away_score": 22.0004391,
+        "home_win_probability": 0.73097224
+      }
+    }
+  ]
+}

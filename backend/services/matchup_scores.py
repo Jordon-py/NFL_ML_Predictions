@@ -12,7 +12,9 @@ import pandas as pd
 
 from backend.scripts.build_enhanced_dataset import clean_games
 
-VERSION = "matchup-v1"
+VERSION = "matchup-v2"
+PREVIOUS = "matchup-v1"
+UPDATE_RATE = .30
 BASE_SHARE = .15
 THROUGH = 2025
 PARAMS = Path(__file__).resolve().parents[1] / "models" / "matchup_scores.json"
@@ -20,11 +22,17 @@ LAG = pd.Timedelta(hours=24)
 LEAD = pd.Timedelta(hours=1)
 KEY = ["season", "week", "home_team", "away_team"]
 LINES = {"total": ("total_line", 20, 80), "margin": ("spread_line", -30, 30)}
-FEATURES = {
+V1_FEATURES = {
     "total": ["off_sum", "allowed_sum", "fast_off_sum", "fast_allowed_sum",
               "rest_sum", "neutral", "late", "playoff", "strength_gap", "league"],
     "margin": ["off_edge", "def_edge", "fast_off_edge", "fast_def_edge",
                "rest_edge", "neutral", "elo_edge", "playoff"],
+}
+
+# Learned only from earlier fixtures. The target game's own lines stay out of X.
+FEATURES = {
+    "total": [*V1_FEATURES["total"], "prior_total_sum"],
+    "margin": [*V1_FEATURES["margin"], "prior_margin_edge"],
 }
 
 
@@ -44,6 +52,10 @@ class Strength:
     fast_offense: float = 0
     fast_allowed: float = 0
     elo: float = 0
+    prior_total: float = 0
+    prior_margin: float = 0
+    prior_games: int = 0
+    has_reference: bool = False
     last: pd.Timestamp | None = None
     games: int = 0
 
@@ -53,9 +65,11 @@ class Strength:
             self.offense *= carry
             self.allowed *= carry
             self.elo *= carry
+            self.prior_total *= carry
+            self.prior_margin *= carry
             self.fast_offense, self.fast_allowed = self.offense, self.allowed
             self.season = season
-            self.games = 0
+            self.games = self.prior_games = 0
         return self
 
     def update(self, for_error, against_error, elo_change, kickoff):
@@ -76,12 +90,33 @@ class Strength:
         return min(days, 14) - 7 if days < 30 else 0.
 
 
+def update_expectations(home, away, game, home_edge, reference):
+    """Decompose a past matchup into team ratings, sharing the innovation symmetrically."""
+    if pd.notna(game.total_line) and pd.notna(game.margin_line):
+        for side in (home, away):
+            side.prior_games += 1
+            side.has_reference = True
+    # A team that faced a very strong opponent need not have been weak itself.
+    # Both estimates move 30% of the gap, leaving 40% as game-specific noise.
+    if pd.notna(game.total_line):
+        gap = game.total_line - reference - home.prior_total - away.prior_total
+        home.prior_total += UPDATE_RATE * gap
+        away.prior_total += UPDATE_RATE * gap
+        reference += .004 * (game.total_line - reference)
+    if pd.notna(game.margin_line):
+        gap = game.margin_line - home_edge - home.prior_margin + away.prior_margin
+        home.prior_margin += UPDATE_RATE * gap
+        away.prior_margin -= UPDATE_RATE * gap
+    return reference
+
+
 def replay(games, as_of, start=2010):
     """Read targets only after their release time. The same loop serves future fixtures."""
     if as_of.tzinfo is None:
         raise ValueError("Need a timezone-aware cutoff")
     teams, pending, rows = {}, deque(), []
     league = 22.
+    reference = 44.
     missing = set()
 
     def team(code, year):
@@ -96,6 +131,7 @@ def replay(games, as_of, start=2010):
                 continue
             h, a = team(p.home_team, p.season), team(p.away_team, p.season)
             home_edge = 0. if p.location == "Neutral" else 1.7
+            reference = update_expectations(h, a, p, home_edge, reference)
             # Update both sides against the same pre-update opponent strengths.
             he = p.home_score - (league + home_edge/2 + h.offense + a.allowed)
             ae = p.away_score - (league - home_edge/2 + a.offense + h.allowed)
@@ -120,6 +156,10 @@ def replay(games, as_of, start=2010):
                 rest_edge=rh-ra, rest_sum=rh+ra, neutral=int(g.location == "Neutral"),
                 late=int(g.week >= 13), playoff=int(g.game_type != "REG"), elo_edge=h.elo-a.elo,
                 strength_gap=abs(h.elo-a.elo), league=league,
+                prior_depth=min(h.prior_games, a.prior_games),
+                prior_available=h.has_reference and a.has_reference,
+                prior_total_sum=h.prior_total+a.prior_total,
+                prior_margin_edge=h.prior_margin-a.prior_margin,
                 total_line=g.total_line, margin_line=g.margin_line,
             ))
         if g.kickoff_utc + LAG < as_of:
@@ -127,13 +167,22 @@ def replay(games, as_of, start=2010):
     return pd.DataFrame(rows)
 
 
-@lru_cache(maxsize=1)
-def parameters():
-    bundle = json.loads(PARAMS.read_text())
-    if bundle["version"] != VERSION or bundle["through"] != THROUGH:
+@lru_cache(maxsize=2)
+def parameters(version=VERSION):
+    path = PARAMS if version == VERSION else PARAMS.with_name("matchup_scores_v1.json")
+    return validate_bundle(json.loads(path.read_text()), version)
+
+
+def validate_bundle(bundle, version=VERSION):
+    if version not in {VERSION, PREVIOUS} or bundle["version"] != version or bundle["through"] != THROUGH:
         raise ValueError("Unknown matchup calibration")
-    for name, fields in FEATURES.items():
+    if version == VERSION and bundle["update_rate"] != UPDATE_RATE:
+        raise ValueError("Training and serving update rates differ")
+    features = FEATURES if version == VERSION else V1_FEATURES
+    for name, fields in features.items():
         head = bundle[name]
+        if version == VERSION and not 0 <= head["anchor_share"] <= 1.:
+            raise ValueError("Invalid prior strength")
         if set(head["weights"]) != set(fields) or not 0 <= head["line_share"] <= .70:
             raise ValueError("Invalid score model contract")
         if not all(math.isfinite(v) for v in [head["intercept"], *head["weights"].values()]):
@@ -143,19 +192,28 @@ def parameters():
     return bundle
 
 
+def base_share(row, bundle):
+    """Retain the preseason estimate in proportion to its remaining weight in both priors."""
+    if bundle["version"] != VERSION:
+        return BASE_SHARE
+    return BASE_SHARE * (1. - bundle["update_rate"]) ** row["prior_depth"]
+
+
 def project(row, base_home, base_away, bundle, *, allow_lines=True):
     """Continuous score reconciliation. No minimum winning margin or fixed total band."""
     predictions, used = {}, {}
+    legacy = base_share(row, bundle)
     for name, base in (("total", base_home + base_away), ("margin", base_home - base_away)):
         head = bundle[name]
         estimate = head["intercept"] + sum(row[k]*w for k, w in head["weights"].items())
         line = row.get(name + "_line")
-        share = head["line_share"] if allow_lines and pd.notna(line) else 0.
-        if share:
-            estimate += share * (line - estimate)
+        # Only the team model inherits the fading preseason share. The current
+        # reference still contributes at most 0.85 * 0.70 = 59.5% of either output.
+        share = (1 - BASE_SHARE) * head["line_share"] if allow_lines and pd.notna(line) else 0.
         used[name] = share
-        # A fixed minority weight preserves the original pipelines' matchup information.
-        predictions[name] = BASE_SHARE * base + (1 - BASE_SHARE) * estimate
+        predictions[name] = legacy * base + (1 - legacy - share) * estimate
+        if share:
+            predictions[name] += share * line
     total, margin = predictions["total"], predictions["margin"]
     if not (math.isfinite(total) and math.isfinite(margin)):
         raise ValueError("Invalid projection")

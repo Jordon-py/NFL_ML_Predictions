@@ -129,10 +129,37 @@ def test_preview_slate_and_main_pick_share_calibrated_scores(monkeypatch):
     saved = client.post("/predict", json=body).json()
     assert stored == [True]
     assert summary["prediction_source"] == pick["prediction_source"] == saved["prediction_source"]
-    assert pick["prediction_source"].endswith("+matchup-v1")
+    assert pick["prediction_source"].endswith("+matchup-v2")
     assert pick["explanation_fields"]["matchup"]["total_line_share"] <= .595
     assert summary["projected_margin"] == pytest.approx(abs(pick["point_diff"]))
     assert summary["predicted_winner"] == pick["predicted_winner"] == saved["predicted_winner"]
     assert pick["home_score"] + pick["away_score"] == pytest.approx(pick["predicted_total"])
     for k in ["home_score", "away_score", "home_win_probability"]:
         assert pick[k] == saved[k] == pick["model_prediction"][k]
+
+
+def test_line_history_lags_and_never_uses_a_games_own_reference_as_a_prior():
+    raw = schedule()
+    before = features(raw)
+    raw.loc[1:, ["total_line", "spread_line"]] = [54., 8.]
+    after = features(raw)
+    fields = ["prior_total_sum", "prior_margin_edge", "prior_depth"]
+    pd.testing.assert_frame_equal(before[fields].iloc[:2], after[fields].iloc[:2])
+    assert after.prior_total_sum.iloc[2] > before.prior_total_sum.iloc[2]
+    assert after.prior_margin_edge.iloc[2] > before.prior_margin_edge.iloc[2]
+    assert list(before.prior_depth) == [0, 1, 2]
+    # At the exact release boundary the result and its context are still quarantined.
+    frame = schedule_frame(raw)
+    cutoff = frame.iloc[0].kickoff_utc + pd.Timedelta(hours=24)
+    assert replay(frame, cutoff).iloc[1].prior_depth == 0
+    assert replay(frame, cutoff + pd.Timedelta(seconds=1)).iloc[1].prior_depth == 1
+
+
+def test_missing_context_does_not_count_as_a_fresh_observation():
+    raw = schedule()
+    raw.loc[0, "spread_line"] = np.nan
+    rows = features(raw)
+    assert list(rows.prior_depth) == [0, 0, 1]
+    assert list(rows.prior_available) == [False, False, True]
+    assert rows.prior_total_sum.iloc[1] != 0 and rows.prior_margin_edge.iloc[1] == 0
+    assert np.isfinite(rows[["prior_total_sum", "prior_margin_edge"]]).all().all()

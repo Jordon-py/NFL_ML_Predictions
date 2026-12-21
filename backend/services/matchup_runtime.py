@@ -11,7 +11,9 @@ import httpx
 import pandas as pd
 
 from backend.services import profile_scores
-from backend.services.matchup_scores import BASE_SHARE, KEY, THROUGH, VERSION, parameters, project, replay
+from backend.services.matchup_scores import (
+    KEY, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
+)
 
 _lock = Lock()
 _rows = {}
@@ -40,9 +42,8 @@ def current_rows():
     with _lock:
         if monotonic() >= _refresh_at:
             try:
-                bundle = parameters()
                 games = profile_scores._games_snapshot()
-                updated = build_rows(games, pd.Timestamp.now(tz="UTC"), bundle["through"])
+                updated = build_rows(games, pd.Timestamp.now(tz="UTC"), THROUGH)
             except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, ArithmeticError):
                 # A feed outage must not trigger a download for each game on the slate.
                 _refresh_at = monotonic() + 60
@@ -63,13 +64,17 @@ async def adjust(season, week, home, away, base_home, base_away):
         row = rows.get((season, week, home, away))
         if row is None:
             return None
-        h, a, probability, used = project(row, base_home, base_away, parameters())
+        rollback = os.getenv("NFL_MATCHUP_SCORES", "").lower() == "v1"
+        version = PREVIOUS if rollback or not row["prior_available"] else VERSION
+        bundle = parameters(version)
+        h, a, probability, used = project(row, base_home, base_away, bundle)
         details = {
-            "version": VERSION, "team_form_cutoff": row["cutoff"].isoformat(),
+            "version": version, "trained_through": bundle["through"], "team_form_cutoff": row["cutoff"].isoformat(),
             "home_prior_games": row["home_games"], "away_prior_games": row["away_games"],
-            "base_share": BASE_SHARE, "reference": "nflverse",
-            "total_line_share": round((1 - BASE_SHARE) * used["total"], 6),
-            "spread_line_share": round((1 - BASE_SHARE) * used["margin"], 6),
+            "base_share": round(base_share(row, bundle), 8), "reference": "nflverse",
+            "prior_depth": row["prior_depth"],
+            "total_line_share": round(used["total"], 6),
+            "spread_line_share": round(used["margin"], 6),
         }
         return h, a, probability, details
     except (TimeoutError, ValueError, KeyError, TypeError, ArithmeticError, OSError):
