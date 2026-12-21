@@ -9,6 +9,7 @@ import pandas as pd
 from backend.score_sync import extract_score_entries_from_dataframe
 from backend.scripts.build_enhanced_dataset import GAME_COLUMNS, SCHEDULE_URL
 from backend.services.matchup_scores import LINES, schedule_frame
+from backend.services.forward_matchup import QB_FIELDS
 
 _lock = Lock()
 _games = None
@@ -30,9 +31,12 @@ def _games_snapshot() -> pd.DataFrame:
             data.seek(0)
             # These optional fields are pregame context. The public results route still
             # serializes only completed scores, and works even if both fields disappear.
-            columns = set(GAME_COLUMNS) | {spec[0] for spec in LINES.values()}
+            columns = set(GAME_COLUMNS) | set(QB_FIELDS) | {spec[0] for spec in LINES.values()}
             raw = pd.read_csv(data, usecols=columns.__contains__)
             games = schedule_frame(raw)
+            for field in QB_FIELDS:
+                if field in raw:
+                    games[field] = raw.loc[games.index, field]
             if games.empty:
                 raise ValueError("No valid games")
             _games, _refresh_after = games, monotonic() + 900

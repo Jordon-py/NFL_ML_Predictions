@@ -10,7 +10,7 @@ from time import monotonic
 import httpx
 import pandas as pd
 
-from backend.services import profile_scores
+from backend.services import forward_matchup, profile_scores
 from backend.services.matchup_scores import (
     KEY, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
 )
@@ -34,7 +34,23 @@ def build_rows(games, now, through):
     frame = replay(data, now, through + 1)
     if frame.empty:
         raise ValueError("No post-training matchups")
-    return frame.loc[frame.complete_history].set_index(KEY, verify_integrity=True).to_dict("index")
+    rows = frame.loc[frame.complete_history].set_index(KEY, verify_integrity=True).to_dict("index")
+    return forward_matchup.attach_context(rows, data, now)
+
+
+def scorer_status():
+    mode = os.getenv("NFL_MATCHUP_SCORES", "1").lower()
+    if not enabled():
+        return {"configured": "base", "forward_enabled": False}
+    if mode in {"v1", "v2"}:
+        return {"configured": PREVIOUS if mode == "v1" else VERSION, "forward_enabled": False}
+    try:
+        model = forward_matchup.parameters()
+        return {"configured": model["version"], "forward_enabled": True,
+                "training_season": model["season"], "through_week": model["through_week"],
+                "fit_games": model["fit_games"], "sha256": forward_matchup.EXPECTED}
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+        return {"configured": VERSION, "forward_enabled": False, "forward_error": "artifact unavailable"}
 
 
 def current_rows():
@@ -64,7 +80,14 @@ async def adjust(season, week, home, away, base_home, base_away):
         row = rows.get((season, week, home, away))
         if row is None:
             return None
-        rollback = os.getenv("NFL_MATCHUP_SCORES", "").lower() == "v1"
+        mode = os.getenv("NFL_MATCHUP_SCORES", "1").lower()
+        if (mode not in {"v1", "v2"} and row["prior_available"] and "forward" in row
+                and (season, week) > forward_matchup.THROUGH):
+            try:
+                return forward_matchup.project(row, base_home, base_away)
+            except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+                logging.warning("[Matchup] Forward estimate unavailable. Using v2.", exc_info=True)
+        rollback = mode == "v1"
         version = PREVIOUS if rollback or not row["prior_available"] else VERSION
         bundle = parameters(version)
         h, a, probability, used = project(row, base_home, base_away, bundle)

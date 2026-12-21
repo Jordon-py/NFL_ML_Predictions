@@ -1,0 +1,23 @@
+{
+  "id": "forward-20261221-v1",
+  "source": "dc4ceb707bece0bc19be984ef5087cc24e72eeb3",
+  "feed": "a5b916736fd5b8d3b7adfe7e09f8ee45bf1c8a33",
+  "as_of": "2026-12-21T20:35:19Z",
+  "history": "2006 warmup, 2010+ v2 fit. 2018+ shadow features. 2020-22 forward development, 2023-25 expanding annual holdouts including postseason.",
+  "replication": "2026 through W2. Freeze coefficients, weights, scaling, unsupervised gates, corrections and calibration. W3-14 retrospective, W15 partial separate, W16 ungraded.",
+  "time": "Current lines and projected QBs from last available weekly snapshot by the first kickoff minus one hour. Earlier completed games enter team state strictly after 24h. Future rows capped at feed timestamp.",
+  "historical_legacy": "Omit legacy predictions in past seasons to avoid overlap with their training set. Reallocate legacy weight to learned team head. Use exact preseason component on 2026.",
+  "primary": {
+    "winner":"lowest Brier among decisive outcomes, log loss no worse, accuracy no worse",
+    "scores":"lowest mean of home and away absolute error, check RMSE, margin and total MAE",
+    "total":"lowest total MAE, no deterioration in close totals",
+    "margin":"lowest margin MAE, check RMSE",
+    "range":"lowest central 80% total interval score, check distance to nominal coverage and width"
+  },
+  "decision":"Prefer baseline unless target improves in >=2 of 3 historical years, pooled and replication with compatible reliability. Require paired week CI and adequate prospective evidence for promotion. Simpler tied models preferred. Intervals are retrospective, unadjusted for multiple comparisons.",
+  "prospective_minimum":{"games":100,"close":35,"playing_weeks":6},
+  "seed":20261221,"bootstrap_draws":10000,"level":0.8,"bins":10,
+  "close":"absolute venue-adjusted pregame Elo gap <75. Also report realized margin <=7 separately.",
+  "tails":"actual total <=34 and >=56 for diagnostics only",
+  "decision_scope":"No serving, history, scheduler or prior lock changes. Ties count toward all scoring metrics only."
+}

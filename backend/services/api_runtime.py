@@ -4297,6 +4297,7 @@ def get_model_status() -> Dict[str, Any]:
 
     return {
         "ready": len(missing_required) == 0 and not state.production_blockers,
+        "matchup_scorer": matchup_runtime.scorer_status(),
         "models_dir": str(MODELS_DIR),
         "current_models_dir": str(CURRENT_MODELS_DIR) if CURRENT_MODELS_DIR.exists() else None,
         "loaded_models": loaded_models,

@@ -55,6 +55,24 @@ def check(read, release_id, bundle, version=None, sha=None):
             "model_bundle": bundle, "ready": True}
 
 
+def check_forward(read, probe=False):
+    """Require the exact portable model. Exercise a future slate before kickoff."""
+    model = read("/status/models").get("matchup_scorer") or {}
+    expected = "80419607b1b6f954d9af053d002faf848417f2f971890bd45c52ff78b727d0fd"
+    if (model.get("configured") != "matchup-v3" or model.get("forward_enabled") is not True
+            or model.get("training_season") != 2026 or model.get("through_week") != 14
+            or model.get("fit_games") != 4571 or model.get("sha256") != expected):
+        raise ValueError("Week 14 scorer is missing or incorrect")
+    result = {"matchup_scorer": model["configured"], "through_week": 14, "sha256": expected}
+    if probe:
+        slate = read("/schedule/forecasts?season=2026&week=16").get("favorites", [])
+        count = sum(str(row.get("prediction_source")).endswith("+matchup-v3") for row in slate)
+        if not count:
+            raise ValueError("No Week 16 predictions used matchup-v3")
+        result.update(games=len(slate), v3_games=count)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend-url", required=True)
@@ -81,6 +99,11 @@ def main():
             result = check(lambda path: read_json(origin, path, args.timeout),
                            args.expected_id, args.expected_bundle, args.expected_release,
                            args.expected_sha.lower() if args.expected_sha else None)
+            if args.expected_id == "nfl-2026-12-21-w14-v3":
+                from datetime import datetime, timezone
+                kickoff = datetime(2026, 12, 25, 1, 15, tzinfo=timezone.utc)
+                result.update(check_forward(lambda path: read_json(origin, path, args.timeout),
+                                            probe=datetime.now(timezone.utc) < kickoff))
             print(json.dumps(result, sort_keys=True))
             return 0
         except (OSError, ValueError) as exc:
