@@ -17,6 +17,7 @@ describe("compact predictions dashboard", () => {
     expect(screen.getByRole("heading", { name: "Week 5 predictions" })).toBeTruthy();
     expect(screen.queryByText(/may be unavailable/i)).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: "Jump to week" }));
     fireEvent.change(screen.getByLabelText("Season"), { target: { value: "2025" } });
     fireEvent.change(screen.getByLabelText("Week"), { target: { value: "9" } });
     fireEvent.click(screen.getByRole("button", { name: "Show games" }));
@@ -30,6 +31,7 @@ describe("compact predictions dashboard", () => {
     const loadScheduleForWeek = vi.fn();
     render(<Dashboard week={1} seasonContext={{ current_season: 2026 }} loadScheduleForWeek={loadScheduleForWeek} />);
     expect(screen.getByRole("button", { name: /previous week/i }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Jump to week" }));
     fireEvent.change(screen.getByLabelText("Season"), { target: { value: "2025" } });
     fireEvent.change(screen.getByLabelText("Week"), { target: { value: "9" } });
     fireEvent.click(screen.getByRole("button", { name: /next week/i }));
@@ -49,6 +51,7 @@ it("retries the actual failed request, not an unsubmitted dropdown selection", (
   const { rerender } = render(<Dashboard {...props} />);
   fireEvent.click(screen.getByRole("button", { name: /next week/i }));
   rerender(<Dashboard {...props} scheduleError="offline" />);
+  fireEvent.click(screen.getByRole("button", { name: "Jump to week" }));
   fireEvent.change(screen.getByLabelText("Week"), { target: { value: "19" } });
   fireEvent.click(screen.getByRole("button", { name: "Retry this schedule" }));
   expect(loadScheduleForWeek.mock.calls).toEqual([[2026, 16], [2026, 16]]);
@@ -86,4 +89,17 @@ it("clears the retry target when returning to an earlier link", () => {
   rerender(<Dashboard {...props} linkedSlate={{ season: 2026, week: 15 }} scheduleError="offline" />);
   fireEvent.click(screen.getByRole("button", { name: "Retry this schedule" }));
   expect(loadScheduleForWeek).toHaveBeenLastCalledWith(2026, 15);
+});
+
+it("moves keyboard focus to the week picker and returns on Escape without loading", () => {
+  const load = vi.fn();
+  render(<Dashboard week={5} seasonContext={{ current_season: 2026 }} loadScheduleForWeek={load} />);
+  const button = screen.getByRole("button", { name: "Jump to week" });
+  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(button);
+  expect(document.activeElement).toBe(screen.getByLabelText("Season"));
+  fireEvent.keyDown(screen.getByLabelText("Week"), { key: "Escape" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(button);
+  expect(load).not.toHaveBeenCalled();
 });

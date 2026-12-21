@@ -57,6 +57,17 @@ export default function Dashboard({
     Number(linkedSlate?.week ?? week ?? seasonContext?.display_week ?? 1)
   );
   const [isBulkLoading, setIsBulkLoading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerButton = useRef(null);
+  const seasonField = useRef(null);
+  useEffect(() => {
+    if (pickerOpen) seasonField.current?.focus();
+  }, [pickerOpen]);
+
+  const closePicker = () => {
+    setPickerOpen(false);
+    pickerButton.current?.focus();
+  };
   const lastSlateRequest = useRef(null);
   const [shareFeedback, setShareFeedback] = useState("");
   const [manualSlateUrl, setManualSlateUrl] = useState("");
@@ -69,6 +80,7 @@ export default function Dashboard({
 
   // Browser history can change the active schedule without a button press.
   useEffect(() => {
+    setPickerOpen(false);
     lastSlateRequest.current = null;
     setShareFeedback("");
     setManualSlateUrl("");
@@ -95,6 +107,7 @@ export default function Dashboard({
     && Number(weekValue) <= MAX_WEEK && typeof loadScheduleForWeek === "function";
   const requestSlate = (season, round) => {
     if (typeof loadScheduleForWeek !== "function") return;
+    setPickerOpen(false);
     lastSlateRequest.current = [season, round];
     setShareFeedback("");
     setManualSlateUrl("");
@@ -115,7 +128,11 @@ export default function Dashboard({
     () => buildSeasonOptions(seasonContext?.current_season, selectedSeason),
     [seasonContext?.current_season, selectedSeason]
   );
-  const loadRequestedSlate = () => requestSlate(selectedSeason, selectedWeek);
+  const loadRequestedSlate = (event) => {
+    event.preventDefault();
+    closePicker();
+    requestSlate(selectedSeason, selectedWeek);
+  };
   const loadNextSlate = () => requestSlate(null, null);
   const retrySlate = () => requestSlate(...(lastSlateRequest.current
     ?? (linkedSlate ? [linkedSlate.season, linkedSlate.week] : [null, null])));
@@ -234,9 +251,11 @@ export default function Dashboard({
       />
 
       <main className="dashboard" aria-label="NFL Predict Dashboard">
-        <section className="dashboard__hero">
+        <section className="dashboard__hero" onKeyDown={(event) => {
+          if (event.key === "Escape" && pickerOpen && !event.target.closest(".week-coach")) closePicker();
+        }}>
           <div className="dashboard__titleWrap">
-            <p className="dashboard__kicker">NFL Predict{!scheduleLoading && loadedSeason > 0 ? ` · ${loadedSeason} season` : ""}</p>
+            <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
             <h1 className="dashboard__title">
               {scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}
             </h1>
@@ -244,10 +263,14 @@ export default function Dashboard({
               <div className="dashboard__weekNav" role="group" aria-label="Browse weeks">
                 <button type="button" className="dashboard__btn dashboard__btn--ghost"
                   disabled={scheduleLoading || Number(weekValue) <= 1}
-                  onClick={() => stepWeek(-1)}>← Previous week</button>
+                  aria-label="Previous week" title="Previous week" onClick={() => stepWeek(-1)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18" /></svg>
+                </button>
                 <button type="button" className="dashboard__btn dashboard__btn--ghost"
                   disabled={scheduleLoading || Number(weekValue) >= MAX_WEEK}
-                  onClick={() => stepWeek(1)}>Next week →</button>
+                  aria-label="Next week" title="Next week" onClick={() => stepWeek(1)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18" /></svg>
+                </button>
               </div>
             )}
             <p className="dashboard__subtitle" aria-live="polite">
@@ -255,10 +278,39 @@ export default function Dashboard({
             </p>
           </div>
 
-          <div className="dashboard__controlGroup">
+          <div className="dashboard__tools">
+            <button type="button" className="dashboard__btn dashboard__btn--ghost"
+              ref={pickerButton} disabled={scheduleLoading} aria-expanded={pickerOpen}
+              aria-controls="week-picker" onClick={() => setPickerOpen(!pickerOpen)}>
+              Jump to week
+            </button>
+            <button
+              type="button"
+              className="dashboard__btn dashboard__btn--ghost"
+              aria-label="Upcoming games" onClick={loadNextSlate}
+              disabled={scheduleLoading}
+            >
+              Upcoming
+            </button>
+
+            {canStepWeek && safeGames.length > 0 && (
+              <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                aria-label="Copy week link" title="Copy week link" onClick={copySlate} disabled={scheduleLoading}>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M10 13a4 4 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4.25 4.25 0 0 0 6 6l2-2" />
+                </svg>
+              </button>
+            )}
+            {canStepWeek && !scheduleLoading && !scheduleError && safeGames.length > 0 && (
+              <WeekCoach key={`${userId}-${loadedSeason}-${weekValue}`}
+                season={loadedSeason} week={Number(weekValue)} userId={userId} />
+            )}
+          </div>
+          <form className="dashboard__controlGroup" id="week-picker" hidden={!pickerOpen}
+            onSubmit={loadRequestedSlate} aria-label="Choose season and week">
             <label className="dashboard__control">
               <span>Season</span>
-              <select
+              <select ref={seasonField}
                 disabled={scheduleLoading}
                 value={scheduleLoading && linkedSlate ? linkedSlate.season : selectedSeason}
                 onChange={(event) => setSelectedSeason(Number(event.target.value))}
@@ -287,35 +339,15 @@ export default function Dashboard({
             </label>
 
             <button
-              type="button"
+              type="submit"
               className="dashboard__btn"
-              onClick={loadRequestedSlate}
               disabled={scheduleLoading}
               aria-busy={scheduleLoading}
             >
               {scheduleLoading ? "Loading..." : "Show games"}
             </button>
-          </div>
+          </form>
 
-          <div className="dashboard__tools">
-            <button
-              type="button"
-              className="dashboard__btn dashboard__btn--ghost"
-              onClick={loadNextSlate}
-              disabled={scheduleLoading}
-            >
-              Upcoming games
-            </button>
-
-            {canStepWeek && safeGames.length > 0 && (
-              <button type="button" className="dashboard__btn dashboard__btn--ghost"
-                onClick={copySlate} disabled={scheduleLoading}>Copy week link</button>
-            )}
-            {canStepWeek && !scheduleLoading && !scheduleError && safeGames.length > 0 && (
-              <WeekCoach key={`${userId}-${loadedSeason}-${weekValue}`}
-                season={loadedSeason} week={Number(weekValue)} userId={userId} />
-            )}
-          </div>
           <div className="dashboard__share" role="status">
             {shareFeedback}
             {manualSlateUrl && <input aria-label="Weekly schedule link" readOnly value={manualSlateUrl}

@@ -32,7 +32,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min-width)), 1fr));
   gap: var(--grid-gap);
-  align-items: stretch;
+  align-items: start;
 }
 
 .team-grid__header {
@@ -41,7 +41,7 @@
   align-items: center;
   gap: .65rem;
   margin-bottom: 0;
-  padding: .9rem 1rem;
+  padding: .85rem 1rem .4rem;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--c-surface);
   border: 1px solid var(--c-border-strong);
@@ -116,14 +116,15 @@
 
 .team-grid__tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(11rem, 18%)) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: .75rem;
   margin-bottom: 1rem;
-  padding: .95rem 1rem 1rem;
+  padding: .4rem 1rem .85rem;
   border: 1px solid var(--c-border-strong);
+  border-top: 0;
   border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: #081222;
+  background: var(--c-surface);
 }
 
 .team-grid__tools, .team-grid__tools * {
@@ -131,7 +132,36 @@
   min-width: 0;
 }
 
-.team-grid__search,
+.team-grid__search { position: relative; }
+.team-grid__search svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: .85rem;
+  width: 1.1rem;
+  fill: none;
+  stroke: #a9c2de;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.team-grid__options:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: .7rem;
+  grid-column: 1 / -1;
+}
+.team-grid__active {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .86rem;
+  color: #b3eaff;
+}
+.team-grid__active button { flex-shrink: 0; }
+.team-grid__tools button[aria-expanded="true"] { border-color: #8fdbff; color: #b5e8ff; }
+
 .team-grid__filter {
   display: grid;
   gap: 0.35rem;
@@ -159,6 +189,7 @@
   outline: none;
 }
 
+.team-grid__search input { padding-left: 2.5rem; }
 .team-grid__search input::placeholder {
   color: #a0b2cb;
 }
@@ -209,19 +240,38 @@
   }
 }
 
-@container team-grid (max-width: 825px) {
-  .team-grid__tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .team-grid__search, .team-grid__tools .team-grid__btn { grid-column: 1 / -1; }
-}
-
 @container team-grid (max-width: 620px) {
+  .team-grid__header { padding: .75rem .8rem .35rem; }
+  .team-grid__summary { grid-template-columns: 1fr; gap: .3rem; }
+  .team-grid__title { font-size: 1rem; }
+  .team-grid__subtitle { font-size: .8rem; margin: 0; }
+  .team-grid__tools { padding: .35rem .8rem .8rem; gap: .5rem; margin-bottom: .75rem; }
+  .team-grid__btn { font-size: .83rem; padding-inline: .65rem; }
+  .team-grid__actions { flex-direction: column; gap: .35rem; align-items: stretch; }
+  .team-grid__search input { padding-left: 2.05rem; padding-right: .25rem; }
+  .team-grid__search svg { left: .6rem; }
+}
+@container team-grid (max-width: 344px) {
   .team-grid__header { grid-template-columns: minmax(0, 1fr); }
-  .team-grid__summary { max-width: none; }
-  .team-grid__actions .team-grid__btn { flex: 1 1 auto; }
-  .team-grid__tools { padding: .8rem; gap: .6rem; }
-  .team-grid__filter select { padding-inline: .4rem; font-size: .9rem; }
+  .team-grid__summary { grid-template-columns: auto 1fr; }
+  .team-grid__tools .team-grid__btn { padding-inline: .4rem; }
 }
 
-@container team-grid (max-width: 347px) {
-  .team-grid__tools, .team-grid__summary { grid-template-columns: minmax(0, 1fr); }
+
+/* Keep the controls in reading order when both groups fit on one line. */
+@container team-grid (min-width: 960px) {
+  .team-grid__toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius-card);
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+  .team-grid__header { background: none; border: 0; margin: 0; padding: 0; }
+  .team-grid__tools { display: contents; }
+  .team-grid__actions { max-width: 21rem; }
 }

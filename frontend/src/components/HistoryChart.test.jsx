@@ -61,8 +61,8 @@ describe("HistoryChart", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Resolved" }));
 
-    expect(screen.getByText(/KC@BUF/)).toBeTruthy();
-    expect(screen.queryByText(/PHI@DAL/)).toBeNull();
+    expect(screen.getByRole("article", { name: /KC@BUF/ })).toBeTruthy();
+    expect(screen.queryByRole("article", { name: /DAL@PHI/ })).toBeNull();
   });
 });
 
@@ -78,4 +78,36 @@ it("shows away-first scores, reports ties, and sorts total misses ahead of pendi
   expect(first.textContent).toContain("Tie");
   expect(first.textContent).toContain("Total miss10.0 pts");
   expect(last.textContent).toContain("Pending");
+});
+
+it("finds team names, matchup aliases and week codes, then restores results with Escape", () => {
+  render(<HistoryChart history={[
+    { season: 2026, week: 16, away_team: "LA", home_team: "NE", away_score: 17, home_score: 24 },
+    { season: 2026, week: 15, away_team: "NYG", home_team: "BUF", away_score: 13, home_score: 22 },
+  ]} />);
+  const search = screen.getByLabelText("Search predictions by team");
+  for (const query of ["Rams at Patriots", "LAR @ NE", "NE", "W16"]) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(screen.getByRole("article", { name: /LA@NE/ })).toBeTruthy();
+    expect(screen.queryByRole("article", { name: /NYG@BUF/ })).toBeNull();
+  }
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.getByRole("article", { name: /NYG@BUF/ })).toBeTruthy();
+  expect(screen.queryByText("Score details")).toBeNull();
+});
+
+it("keeps replay labels and shows error metrics only in the expanded score details", () => {
+  render(<HistoryChart history={[{
+    away_team: "LV", home_team: "KC", kind: "replay", away_score: 14, home_score: 27,
+    final_away_score: 17, final_home_score: 30,
+  }]} />);
+  expect(screen.getByText("Replay")).toBeTruthy();
+  expect(screen.queryByText("Correct")).toBeNull();
+  const toggle = screen.getByText("Score details");
+  const details = toggle.closest("details");
+  expect(details.open).toBe(false);
+  fireEvent.click(toggle);
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain("Margin miss0.0 pts");
+  expect(details.textContent).toContain("Total miss6.0 pts");
 });

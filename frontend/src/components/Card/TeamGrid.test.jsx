@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TeamGrid from "./TeamGrid.jsx";
@@ -63,6 +63,7 @@ describe("TeamGrid slate filters", () => {
 
     render(<TeamGrid week={1} games={games} predictions={predictions} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Filters & sort" }));
     fireEvent.change(screen.getByLabelText("Filter games by prediction state"), {
       target: { value: "open" },
     });
@@ -116,8 +117,11 @@ describe("TeamGrid slate filters", () => {
 
     render(<TeamGrid week={1} games={games} predictions={predictions} />);
 
-    expect(screen.getByText("KC 36% · BUF 64%")).toBeTruthy();
-    expect(screen.getByText("KC 23 · BUF 27")).toBeTruthy();
+    const board = within(screen.getByRole("table", { name: "Forecast" }));
+    expect(board.getByRole("columnheader", { name: "Projected score" })).toBeTruthy();
+    expect(board.getByRole("columnheader", { name: "Win chance" })).toBeTruthy();
+    expect(board.getByRole("row", { name: /KC.*36% 23/ })).toBeTruthy();
+    expect(board.getByRole("row", { name: /BUF.*64% 27/ })).toBeTruthy();
     expect(screen.getByText("50 pts")).toBeTruthy();
 
     const commentary = screen.getByText("AI commentary").closest("details");
@@ -175,6 +179,7 @@ it("filters future games, scopes bulk actions, and updates automatically when ki
   vi.setSystemTime(new Date("2025-09-07T20:24:59Z"));
   const onPredictAll = vi.fn();
   render(<TeamGrid games={games} onPredictAll={onPredictAll} />);
+  fireEvent.click(screen.getByRole("button", { name: "Filters & sort" }));
   const select = screen.getByLabelText("Filter games by kickoff");
   fireEvent.change(select, { target: { value: "upcoming" } });
   expect(screen.getByText("Buffalo Bills")).toBeTruthy();
@@ -196,6 +201,7 @@ it("keeps undated games out of both time filters and displays a timezone on vali
   expect(date.dateTime).toBe(new Date(games[0].kickoff).toISOString());
   const local = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
   expect(date.textContent).toContain(local.format(new Date(games[0].kickoff)));
+  fireEvent.click(screen.getByRole("button", { name: "Filters & sort" }));
   const select = screen.getByLabelText("Filter games by kickoff");
   for (const value of ["upcoming", "past"]) {
     fireEvent.change(select, { target: { value } });
@@ -215,4 +221,41 @@ it("shows weekly progress even when searches hide completed games", () => {
   expect(screen.getByText("1 of 2 predicted · 1 running · 1 shown")).toBeTruthy();
   rerender(<TeamGrid {...props} predictions={{ ...props.predictions, "2025-1-PHI-DAL": { away_score: 14 } }} />);
   expect([bar.value, bar.max]).toEqual([2, 2]);
+});
+
+it("ranks raw projections, leaves incomplete games last and restores the original schedule", () => {
+  const third = { season: 2025, week: 1, home_team: "SEA", away_team: "DET" };
+  const schedule = [third, ...games];
+  const predictions = {
+    "2025-1-BUF-KC": { home_score: 24.4, away_score: 20.1, home_win_probability: .54 },
+    "2025-1-PHI-DAL": { home_score: 23.9, away_score: 20.3, away_win_probability: .68 },
+  };
+  render(<TeamGrid games={schedule} predictions={predictions} />);
+  const toggle = screen.getByRole("button", { name: "Filters & sort" });
+  fireEvent.click(toggle);
+  const select = screen.getByRole("combobox", { name: "Sort games" });
+  const teams = () => screen.getAllByRole("article").map((el) => el.getAttribute("aria-label").split(" ")[0]);
+  fireEvent.change(select, { target: { value: "close" } });
+  expect(teams()).toEqual(["Dallas", "Kansas", "Detroit"]);
+  fireEvent.change(select, { target: { value: "total" } });
+  expect(teams()).toEqual(["Kansas", "Dallas", "Detroit"]);
+  fireEvent.change(select, { target: { value: "confidence" } });
+  expect(teams()).toEqual(["Dallas", "Kansas", "Detroit"]);
+  fireEvent.keyDown(select, { key: "Escape" });
+  expect(document.activeElement).toBe(toggle);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(teams()).toEqual(["Detroit", "Kansas", "Dallas"]);
+  expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+  expect(schedule).toEqual([third, ...games]);
+});
+
+it("preserves a zero score and distinguishes missing forecast data from zero", () => {
+  render(<TeamGrid games={[games[0]]} predictions={{
+    "2025-1-BUF-KC": { home_score: 0, away_win_probability: 0 },
+  }} />);
+  const board = within(screen.getByRole("table", { name: "Forecast" }));
+  expect(board.getByRole("row", { name: /KC.*0% —/ })).toBeTruthy();
+  expect(board.getByRole("row", { name: /BUF.*— 0/ })).toBeTruthy();
+  expect(screen.queryByText("Projected total")).toBeNull();
 });
