@@ -1,87 +1,69 @@
-// ==========================================
-// File: frontend/src/hooks/useAuthSession.js
-// Role: React hook for UI state management.
-// Input Data: Hook params and state.
-// Output Data: State values and actions.
-// Dependencies: react
-// Notes: Consumed by App routing and landing/auth UI.
-// ==========================================
+import { useCallback, useEffect, useState } from 'react';
+import { accounts, verifiedProfiles, readProfile, saveProfile } from '../api/accounts';
+import { useAuthSession as useLocalAuthSession } from './useLocalAuthSession';
 
-import { useCallback, useMemo, useState } from 'react';
-
-const STORAGE_KEY = 'nfl_predict_local_session_v1';
-
-function readStoredSession() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw);
-    if (!parsed?.email || !parsed?.name) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function buildDisplayName(email) {
-  const prefix = (email || '').split('@')[0] || 'Analyst';
-  const formatted = prefix.replace(/[._-]+/g, ' ').trim();
-  return formatted
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-export function useAuthSession() {
-  const [session, setSession] = useState(() => readStoredSession());
-
-  const signIn = useCallback((email, password) => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    const normalizedPassword = (password || '').trim();
-
-    if (!normalizedEmail || !normalizedEmail.includes('@')) {
-      return { ok: false, message: 'Enter a valid email address.' };
-    }
-    if (normalizedPassword.length < 6) {
-      return { ok: false, message: 'Enter a local passphrase with at least 6 characters.' };
-    }
-
-    // This is intentionally local-only session state until a real auth backend exists.
-    const nextSession = {
-      email: normalizedEmail,
-      name: buildDisplayName(normalizedEmail),
-      signedInAt: new Date().toISOString(),
-    };
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-    } catch {
-      return { ok: false, message: 'Unable to save your session on this device.' };
-    }
-
-    setSession(nextSession);
-    return { ok: true };
+function useVerifiedSession() {
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [profileStatus, setProfileStatus] = useState('idle');
+  const [authLoading, setAuthLoading] = useState(Boolean(accounts));
+  const userId = user?.id || null;
+  useEffect(() => {
+    if (!accounts) return;
+    const { data: { subscription } } = accounts.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user?.email_confirmed_at ? session.user : null);
+      setAuthLoading(false);
+    });
+    return () => subscription.unsubscribe();
   }, []);
-
-  const signOut = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Local sign-out should still proceed even if storage cleanup fails.
+  useEffect(() => {
+    let active = true;
+    setProfile(null);
+    if (!userId) {
+      setProfileStatus('idle');
+      return;
     }
-    setSession(null);
+    setProfileStatus('loading');
+    readProfile(userId).then((p) => {
+      if (active) { setProfile(p); setProfileStatus('ready'); }
+    }).catch(() => { if (active) setProfileStatus('error'); });
+    return () => { active = false; };
+  }, [userId]);
+  const requestCode = useCallback(async (email) => {
+    if (!accounts) return { ok: false, message: 'Verified accounts are not configured for this deployment.' };
+    try {
+      const { error } = await accounts.auth.signInWithOtp({ email: email.trim().toLowerCase() });
+      return error ? { ok: false, message: 'Could not send a code. Wait briefly and try again.' } : { ok: true };
+    } catch { return { ok: false, message: 'Could not reach the sign-in service. Try again.' }; }
   }, []);
-
-  return useMemo(
-    () => ({
-      user: session,
-      userId: session?.email || null,
-      isAuthenticated: Boolean(session),
-      signIn,
-      signOut,
-    }),
-    [session, signIn, signOut],
-  );
+  const verifyCode = useCallback(async (email, token) => {
+    try {
+      const { data, error } = await accounts.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
+      if (error || !data.user?.email_confirmed_at) return { ok: false, message: 'That code is invalid or expired.' };
+      setUser(data.user);
+      return { ok: true };
+    } catch { return { ok: false, message: 'Could not verify the code. Try again.' }; }
+  }, []);
+  const signOut = useCallback(async () => {
+    try {
+      const { error } = await accounts.auth.signOut({ scope: 'local' });
+      if (error) return { ok: false };
+      setUser(null); setProfile(null);
+      return { ok: true };
+    } catch { return { ok: false }; }
+  }, []);
+  const updateProfile = useCallback(async (name, team) => {
+    if (!userId) throw new Error('Sign in again before saving.');
+    const updated = await saveProfile(userId, name, team);
+    setProfile(updated); setProfileStatus('ready');
+    return updated;
+  }, [userId]);
+  return {
+    verified: true, configured: Boolean(accounts), authLoading, userId, profileStatus, profile,
+    user: user ? { email: user.email, name: profile?.display_name || 'Analyst' } : null,
+    isAuthenticated: Boolean(userId), requestCode, verifyCode, signOut, updateProfile,
+  };
 }
+
+// Build-time choice, not a user-selectable identity mode.
+export const useAuthSession = verifiedProfiles ? useVerifiedSession : useLocalAuthSession;

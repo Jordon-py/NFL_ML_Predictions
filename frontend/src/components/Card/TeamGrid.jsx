@@ -1,7 +1,7 @@
 // File: frontend/src/components/Card/TeamGrid.jsx
 // Renders the weekly schedule grid, local slate filters, and delegates prediction actions to its parent.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Card from './Card.jsx';
 import {
   buildMatchupKey,
@@ -80,6 +80,8 @@ export default function TeamGrid({
 } = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [jumpSelection, setJumpSelection] = useState('');
+  const cardRefs = useRef(new Map());
   const safeGames = Array.isArray(games) ? games : [];
   const predictedCount = safeGames.filter((game) =>
     getGameStatus(game, predictions, loading, errors) === 'predicted',
@@ -98,6 +100,21 @@ export default function TeamGrid({
       }),
     [safeGames, searchQuery, statusFilter, predictions, loading, errors]
   );
+  const destinations = filteredGames.map((game, index) => {
+    const matchup = normalizeMatchup(game);
+    return {
+      key: buildMatchupKey(game) || String(index),
+      label: `${matchup.away_team || 'Away team'} at ${matchup.home_team || 'Home team'}`,
+    };
+  });
+  const jumpKey = destinations.some((destination) => destination.key === jumpSelection) ? jumpSelection : '';
+  const jumpToMatchup = (event) => {
+    event.preventDefault();
+    const card = cardRefs.current.get(jumpKey);
+    if (!card) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: 'start' });
+  };
   const visiblePending = filteredGames.filter((game) =>
     getGameStatus(game, predictions, loading, errors) === 'open',
   );
@@ -187,7 +204,7 @@ export default function TeamGrid({
           <input
             type="search"
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => { setSearchQuery(event.target.value); setJumpSelection(''); }}
             placeholder="Team, code, or stadium"
             aria-label="Search games by team or stadium"
           />
@@ -197,7 +214,7 @@ export default function TeamGrid({
           <span>Status</span>
           <select
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            onChange={(event) => { setStatusFilter(event.target.value); setJumpSelection(''); }}
             aria-label="Filter games by prediction state"
           >
             {STATUS_FILTERS.map((option) => (
@@ -215,12 +232,28 @@ export default function TeamGrid({
             onClick={() => {
               setSearchQuery('');
               setStatusFilter('all');
+              setJumpSelection('');
             }}
           >
             Clear filters
           </button>
         ) : null}
       </div>
+
+      {destinations.length > 1 && (
+        <form className="team-grid__jump" onSubmit={jumpToMatchup}>
+          <label className="team-grid__filter">
+            <span>Jump to matchup</span>
+            <select value={jumpKey} onChange={(event) => setJumpSelection(event.target.value)}>
+              <option value="">Choose a game</option>
+              {destinations.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <button className="team-grid__btn team-grid__btn--ghost" type="submit" disabled={!jumpKey}>
+            Go to game
+          </button>
+        </form>
+      )}
 
       {filteredGames.length === 0 ? (
         <div className="team-grid__empty team-grid__empty--filtered" role="status">
@@ -248,6 +281,10 @@ export default function TeamGrid({
               loading={isGameLoading}
               error={errorMessage}
               index={index}
+              focusRef={(element) => {
+                if (element) cardRefs.current.set(key, element);
+                else cardRefs.current.delete(key);
+              }}
               onClick={typeof onPredict === 'function' ? () => onPredict(matchup) : undefined}
               onReset={typeof onReset === 'function' ? () => onReset(matchup) : undefined}
             />

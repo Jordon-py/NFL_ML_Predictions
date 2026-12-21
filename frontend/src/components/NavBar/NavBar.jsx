@@ -32,6 +32,7 @@ const NAV_ITEMS = [
 function NavBar({ state = {}, authSession, onSignOut }) {
   const [isSticking, setIsSticking] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const health = state?.health ?? state;
@@ -74,9 +75,11 @@ function NavBar({ state = {}, authSession, onSignOut }) {
       .join('');
   }, [authSession?.user?.email, authSession?.user?.name]);
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     if (!canSignOut) return;
-    onSignOut();
+    setSignOutError(false);
+    const result = await onSignOut();
+    if (result?.ok === false) { setSignOutError(true); return; }
     navigate('/', { replace: true });
   };
 
@@ -129,6 +132,7 @@ function NavBar({ state = {}, authSession, onSignOut }) {
               </div>
             ) : null}
 
+            {signOutError && <span role="alert">Could not sign out. Try again.</span>}
             {canSignOut ? (
               <button type="button" className="navBar__signOut" onClick={handleSignOut}>
                 Sign out

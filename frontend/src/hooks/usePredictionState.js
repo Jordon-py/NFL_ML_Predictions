@@ -19,6 +19,7 @@ import {
   getSeasonContext,
   getTeamLogos,
 } from "../api/client.js";
+import { readPrivateForecasts, clearPrivateForecasts } from "../api/accounts.js";
 import {
   buildGameKey,
   loadPredictionHistoryFromStorage,
@@ -228,12 +229,13 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const linkedSeason = linkedSlate?.season;
   const linkedWeek = linkedSlate?.week;
   const userId = authSession?.userId || "anonymous";
+  const privateAccount = authSession?.verified === true;
   const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
   const [rows, setRows] = useState([]);
   const [week, setWeek] = useState(null);
   const [predictions, setPredictions] = useState({});
   const [history, setHistory] = useState(() => {
-    const stored = loadPredictionHistoryFromStorage(historyStorageKey);
+    const stored = privateAccount ? [] : loadPredictionHistoryFromStorage(historyStorageKey);
     return Array.isArray(stored) ? stored.map(ensureHistoryEntry) : [];
   });
   const [historyStatus, setHistoryStatus] = useState("loading");
@@ -252,7 +254,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const schedule = useMemo(() => applyTeamMeta(rows, teamMeta), [rows, teamMeta]);
 
   useEffect(() => {
-    const stored = loadPredictionHistoryFromStorage(historyStorageKey);
+    const stored = privateAccount ? [] : loadPredictionHistoryFromStorage(historyStorageKey);
     setHistory(Array.isArray(stored) ? stored.map(ensureHistoryEntry) : []);
     setPredictions({});
     setErrorsByKey({});
@@ -261,19 +263,26 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     setCurrentKey("");
     setHistorySummary(INITIAL_HISTORY_SUMMARY);
     setScheduleError(null);
-  }, [historyStorageKey]);
+  }, [historyStorageKey, privateAccount]);
 
   const refreshHistory = useCallback(
     async (limit = MAX_HISTORY_ENTRIES) => {
       const request = ++historyRequest.current;
       setHistoryStatus("loading");
       try {
-        const [result, summary] = await Promise.all([
-          getPredictionHistory(limit, userId), getHistorySummary(userId),
-        ]);
+        const privateHistory = privateAccount ? await readPrivateForecasts(userId, limit) : null;
+        const [result, summary] = privateHistory
+          ? [privateHistory, { ...INITIAL_HISTORY_SUMMARY, ...privateHistory.summary }]
+          : await Promise.all([getPredictionHistory(limit, userId), getHistorySummary(userId)]);
         const entries = Array.isArray(result?.entries) ? result.entries : [];
         if (request === historyRequest.current) {
-          setHistory(entries.map(ensureHistoryEntry));
+          const normalized = entries.map(ensureHistoryEntry);
+          setHistory(normalized);
+          if (privateAccount) {
+            setPredictions((current) => Object.assign(Object.fromEntries(normalized.map((row) => [
+              buildGameKey(row), row,
+            ])), current));
+          }
           setHistorySummary(summary || INITIAL_HISTORY_SUMMARY);
           setHistoryStatus("ready");
         }
@@ -282,7 +291,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
         if (request === historyRequest.current) setHistoryStatus("error");
         throw error;
       }
-    }, [userId]
+    }, [userId, privateAccount]
   );
 
   // Reload saved predictions on profile change, not on a schedule change.
@@ -355,15 +364,16 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     return () => clearInterval(id);
   }, []);
 
-  // 3. History persistence (best-effort)
+  // Persist only legacy local sessions, not verified account data.
   useEffect(() => {
+    if (privateAccount) return;
     try {
       const trimmed = history.slice(0, MAX_HISTORY_ENTRIES);
       localStorage.setItem(historyStorageKey, JSON.stringify(trimmed));
     } catch (err) {
       console.warn("History persistence failed", err);
     }
-  }, [history, historyStorageKey]);
+  }, [history, historyStorageKey, privateAccount]);
 
   const setLoading = useCallback((key, value) => {
     if (!key) return;
@@ -421,19 +431,22 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   }, []);
 
   const resetHistory = useCallback(async () => {
-    await clearPredictionHistory(userId);
+    if (privateAccount) await clearPrivateForecasts(userId);
+    else await clearPredictionHistory(userId);
     historyRequest.current += 1;
     setHistoryStatus("ready");
     setHistory([]);
+    if (privateAccount) setPredictions({});
     setCurrent(null);
     setCurrentKey("");
     setHistorySummary(INITIAL_HISTORY_SUMMARY);
+    if (privateAccount) return;
     try {
       localStorage.removeItem(historyStorageKey);
     } catch (err) {
       console.warn("History clear persistence cleanup failed", err);
     }
-  }, [historyStorageKey, userId]);
+  }, [historyStorageKey, userId, privateAccount]);
 
   return {
     schedule,

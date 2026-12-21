@@ -266,6 +266,7 @@ const derivePredictionMeta = (prediction) => {
  * @property {boolean} [loading]
  * @property {string} [error]
  * @property {number} [index]
+ * @property {(element: HTMLElement | null) => void} [focusRef] - Allows the slate jump control to focus this card.
  * @property {() => void} [onClick]
  * @property {Object} [actualScore] - Optional final result ({home_score, away_score, status}) returned from scoreboard sync.
  * @property {(matchup: Matchup) => void} [onReset] - Optional callback when the reset button is clicked.
@@ -309,6 +310,7 @@ export default function Card({
   index = 0,
   onClick,
   onReset,
+  focusRef,
 }) {
   if (!matchup) return null;
 
@@ -354,6 +356,9 @@ export default function Card({
       // @ts-ignore custom property used by some animations
       style={cardStyle}
       aria-busy={loading ? 'true' : undefined}
+      aria-label={`${awayFullName} at ${homeFullName}`}
+      ref={focusRef}
+      tabIndex={-1}
     >
 
 
@@ -453,32 +458,36 @@ export default function Card({
               </button>
 
               <div className={styles.predictionBody}>
-                <dl className={styles.forecastSummary}>
-                  {hasProbability && (
-                    <div>
-                      <dt>Win chance</dt>
-                      <dd>{awayTeam} {awayPct == null ? '—' : `${awayPct}%`} · {homeTeam} {homePct == null ? '—' : `${homePct}%`}</dd>
-                    </div>
-                  )}
-                  {hasScore && (
-                    <div>
-                      <dt>Projected score</dt>
-                      <dd>{awayTeam} {showScore(awayScore)} · {homeTeam} {showScore(homeScore)}</dd>
-                    </div>
-                  )}
-                  {Number.isFinite(awayScore) && Number.isFinite(homeScore) && (
-                    <div>
-                      <dt>Projected total</dt>
-                      <dd>{Math.round(awayScore) + Math.round(homeScore)} pts</dd>
-                    </div>
-                  )}
-                  {actualHasScore && (
-                    <div>
-                      <dt>Final score</dt>
-                      <dd>{awayTeam} {actualScore.away_score} · {homeTeam} {actualScore.home_score}</dd>
-                    </div>
-                  )}
-                </dl>
+                <table className={styles.forecastTable}>
+                  <caption className={styles.srOnly}>Forecast and result by team</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Team</th>
+                      {hasProbability && <th scope="col">Win chance</th>}
+                      {hasScore && <th scope="col">Projected</th>}
+                      {actualHasScore && <th scope="col">Final</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      { code: awayTeam, name: awayFullName, probability: awayPct, score: awayScore, final: actualScore?.away_score },
+                      { code: homeTeam, name: homeFullName, probability: homePct, score: homeScore, final: actualScore?.home_score },
+                    ].map((team) => (
+                      <tr key={team.code}>
+                        <th scope="row"><abbr title={team.name}>{team.code}</abbr></th>
+                        {hasProbability && <td>{team.probability == null ? '—' : `${team.probability}%`}</td>}
+                        {hasScore && <td>{showScore(team.score)}</td>}
+                        {actualHasScore && <td className={styles.finalScore}>{team.final}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {Number.isFinite(awayScore) && Number.isFinite(homeScore) && (
+                  <div className={styles.forecastTotal}>
+                    <span>Projected total</span>
+                    <strong>{Math.round(awayScore) + Math.round(homeScore)} pts</strong>
+                  </div>
+                )}
                 <ForecastNotes key={prediction?.ts ?? prediction?.timestamp ?? prediction?.game_id} matchup={matchup} prediction={prediction} />
               </div>
             </>

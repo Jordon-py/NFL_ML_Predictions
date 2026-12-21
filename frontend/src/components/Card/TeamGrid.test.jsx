@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TeamGrid from "./TeamGrid.jsx";
+import Card from "./Card.jsx";
 
 const games = [
   {
@@ -115,8 +116,11 @@ describe("TeamGrid slate filters", () => {
 
     render(<TeamGrid week={1} games={games} predictions={predictions} />);
 
-    expect(screen.getByText("KC 36% · BUF 64%")).toBeTruthy();
-    expect(screen.getByText("KC 23 · BUF 27")).toBeTruthy();
+    const scorecard = screen.getByRole("table", { name: "Forecast and result by team" });
+    const away = within(scorecard).getByRole("row", { name: /KC 36% 23/ });
+    const home = within(scorecard).getByRole("row", { name: /BUF 64% 27/ });
+    expect(within(away).getByRole("cell", { name: "36%" })).toBeTruthy();
+    expect(within(home).getByRole("cell", { name: "27" })).toBeTruthy();
     expect(screen.getByText("50 pts")).toBeTruthy();
 
     const commentary = screen.getByText("AI commentary").closest("details");
@@ -141,4 +145,33 @@ it("distinguishes a historical forecast from a pregame forecast", () => {
   expect(screen.getAllByRole("button", { name: "Run historical forecast" })).toHaveLength(2);
   expect(screen.getAllByText("A forecast run now is not a pregame prediction.")).toHaveLength(2);
   expect(screen.queryByRole("button", { name: "Generate prediction" })).toBeNull();
+});
+
+it("separates observed finals from projected values without inventing missing metrics", () => {
+  const game = games[0];
+  const prediction = { home_score: 0, away_score: 21, away_win_probability: 1 };
+  const view = render(<Card matchup={game} prediction={prediction} />);
+  const table = screen.getByRole("table", { name: "Forecast and result by team" });
+  expect(within(table).queryByRole("columnheader", { name: "Final" })).toBeNull();
+  expect(within(table).getByRole("cell", { name: "0" })).toBeTruthy();
+  expect(within(table).getByRole("cell", { name: "—" })).toBeTruthy();
+  view.rerender(<Card matchup={game} prediction={prediction} actualScore={{ away_score: 22, home_score: 6 }} />);
+  expect(within(table).getByRole("columnheader", { name: "Final" })).toBeTruthy();
+  const home = within(table).getByRole("row", { name: /BUF .* 0 6/ });
+  expect(within(home).getByRole("cell", { name: "6" })).toBeTruthy();
+});
+
+it("jumps to and focuses a visible game without starting a prediction", () => {
+  const onPredict = vi.fn();
+  render(<TeamGrid games={games} onPredict={onPredict} />);
+  const select = screen.getByRole("combobox", { name: "Jump to matchup" });
+  const jump = screen.getByRole("button", { name: "Go to game" });
+  expect(jump.disabled).toBe(true);
+  fireEvent.change(select, { target: { value: "2025-1-PHI-DAL" } });
+  expect(jump.disabled).toBe(false);
+  fireEvent.submit(jump.closest("form"));
+  expect(document.activeElement).toBe(screen.getByRole("article", { name: "Dallas Cowboys at Philadelphia Eagles" }));
+  expect(onPredict).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BUF" } });
+  expect(screen.queryByRole("combobox", { name: "Jump to matchup" })).toBeNull();
 });

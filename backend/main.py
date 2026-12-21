@@ -3054,7 +3054,8 @@ def status_overview(request: Request) -> StatusOverviewResponse:
     else:
         dataset_stats = {"rows": 0, "path": "none", "hash": None}
 
-    history_summary = _history_summary_for_request(request)
+    history_summary = ({"total_predictions": 0} if os.getenv("VERIFIED_PROFILES_ONLY", "").strip().lower() == "true"
+                       else _history_summary_for_request(request))
 
     return StatusOverviewResponse(
         health=health(),  # reuse typed health response
@@ -3217,6 +3218,7 @@ def metadata_model_bundle() -> ModelBundleStatus:
 @app.get("/history/summary/memory", response_model=HistoryMetricsResponse)
 def history_summary_memory() -> HistoryMetricsResponse:
     """Aggregated in-memory prediction quality and recency metrics for diagnostics."""
+    _require_legacy_history_enabled()
     return _build_history_metrics(state.history)
 
 
@@ -3802,6 +3804,12 @@ def get_team_logos() -> TeamLogosResponse:
 # -------------------------------------------------------------------
 
 
+def _require_legacy_history_enabled() -> None:
+    """Optionally retire the old self-declared account surface without data deletion."""
+    if os.getenv("VERIFIED_PROFILES_ONLY", "").strip().lower() == "true":
+        raise HTTPException(status_code=410, detail="Legacy history is disabled; use verified profiles.")
+
+
 @app.get("/history", response_model=List[HistoryEntryResponse])
 def get_prediction_history(
     request: Request,
@@ -3812,6 +3820,7 @@ def get_prediction_history(
 
     Used by StatsPage/PredictionContext as a history source.
     """
+    _require_legacy_history_enabled()
     if limit <= 0:
         return []
     state.refresh_dataset_if_changed()
@@ -3833,6 +3842,7 @@ def get_prediction_history(
 
 @app.get("/history/summary", response_model=HistorySummaryResponse)
 def get_prediction_history_summary(request: Request) -> Dict[str, Any]:
+    _require_legacy_history_enabled()
     state.refresh_dataset_if_changed()
     state.sync_game_scores()
     context = _prediction_user_context_from_request(request)
@@ -3845,7 +3855,7 @@ def get_prediction_history_summary(request: Request) -> Dict[str, Any]:
 @app.delete("/history")
 def delete_prediction_history(request: Request) -> Dict[str, Any]:
     """Clear persisted prediction history for the active lightweight user context."""
-
+    _require_legacy_history_enabled()
     context = _prediction_user_context_from_request(request)
     result = clear_prediction_history(context)
     state.history.clear()
@@ -4071,6 +4081,18 @@ async def premium_chat(payload: PremiumChatRequest, request: Request) -> Dict[st
 # -------------------------------------------------------------------
 # /predict (final enhanced)
 # -------------------------------------------------------------------
+@app.post("/forecast", response_model=svc_runtime.PredictionResponse)
+async def forecast_without_history(payload: PredictRequest, request: Request) -> Dict[str, Any]:
+    """Compute a public NFL forecast; verified clients save privately in their own store."""
+    return await svc_runtime._predict_without_persist(
+        svc_runtime.PredictRequest(
+            home_team=payload.home_team, away_team=payload.away_team,
+            season=payload.season, week=payload.week,
+        ),
+        request,
+    )
+
+
 @app.post("/api/predict", response_model=svc_runtime.PredictionResponse)
 @app.post("/predict", response_model=svc_runtime.PredictionResponse)
 async def predict(payload: PredictRequest, request: Request) -> Dict[str, Any]:
@@ -4083,6 +4105,8 @@ async def predict(payload: PredictRequest, request: Request) -> Dict[str, Any]:
         season=payload.season,
         week=payload.week,
     )
+    if os.getenv("VERIFIED_PROFILES_ONLY", "").strip().lower() == "true":
+        return await svc_runtime._predict_without_persist(canonical_payload, request)
     return await svc_runtime.predict_game(canonical_payload, request)
 
     # Comment 3: Run full game predictions (scores + win probabilities) via scikit-learn models.

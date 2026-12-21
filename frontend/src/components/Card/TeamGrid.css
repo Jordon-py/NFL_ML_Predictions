@@ -506,3 +506,25 @@
   .team-grid__actions { justify-content: flex-start; }
   .team-grid__actions .team-grid__btn { flex: 1 1 auto; }
 }
+
+.team-grid__jump {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .55rem;
+  margin-block: 0 .85rem;
+  padding: .65rem .75rem;
+}
+
+.team-grid__jump .team-grid__filter {
+  min-width: 0;
+}
+
+.team-grid__jump :is(select, button) {
+  min-height: 44px;
+}
+
+.team-grid__jump :is(select, button):focus-visible {
+  outline: 2px solid #91d3ff;
+  outline-offset: 2px;
+}

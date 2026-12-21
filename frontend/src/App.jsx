@@ -20,6 +20,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAuthSession } from './hooks/useAuthSession';
 import NavBar from './components/NavBar/NavBar';
+import AccountProfile from './components/AccountProfile';
 import { parseSlateLink, slatePath } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
@@ -27,23 +28,12 @@ const HistoryPage = lazy(() => import('./components/HistoryPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 
-function SettingsPage({ authSession, onSignOut }) {
+function SettingsPage({ authSession, onSignOut, savedCount }) {
   return (
     <div className="settings-page-shell">
       <NavBar authSession={authSession} onSignOut={onSignOut} />
       <main className="settings-page">
-        <div className="settings-page__card">
-          <p className="settings-page__eyebrow">Account</p>
-          <h1>Keep your forecasting workspace organized.</h1>
-          <p>
-            Your recent forecasts stay tied to this email on this device, so you can return to
-            the dashboard, review history, and pick up where you left off.
-          </p>
-          <p>
-            When you are finished, sign out to clear the active session and start fresh the next
-            time you open the app.
-          </p>
-        </div>
+        <AccountProfile authSession={authSession} onSignOut={onSignOut} savedCount={savedCount} />
       </main>
     </div>
   );
@@ -147,7 +137,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
       />
       <Route
         path="settings"
-        element={<SettingsPage authSession={authSession} onSignOut={onSignOut} />}
+        element={<SettingsPage authSession={authSession} onSignOut={onSignOut} savedCount={historyStatus === "ready" ? historySummary?.total_predictions : null} />}
       />
       <Route path="*" element={<NotFoundPage isSignedIn />} />
     </Routes>
@@ -157,12 +147,14 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
 function ProtectedAppShell({ authSession, onSignOut }) {
   const location = useLocation();
 
+  if (authSession.authLoading) return <p role="status">Checking your session…</p>;
+
   // Redirect anonymous visitors back to the landing page while preserving the intent.
   if (!authSession.isAuthenticated) {
     return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
   }
 
-  return <PredictionAppRoutes authSession={authSession} onSignOut={onSignOut} />;
+  return <PredictionAppRoutes key={authSession.userId || "session"} authSession={authSession} onSignOut={onSignOut} />;
 }
 
 function App() {

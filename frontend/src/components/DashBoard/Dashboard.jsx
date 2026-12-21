@@ -1,3 +1,4 @@
+import { savePrivateForecast } from "../../api/accounts.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import TeamGrid from "../Card/TeamGrid.jsx";
 import NavBar from "../NavBar/NavBar.jsx";
@@ -133,11 +134,17 @@ export default function Dashboard({
 
     try {
       const payload = buildPredictPayload(game);
-      const prediction = await predictGame(payload, userId);
+      const privateAccount = authSession?.verified === true;
+      const prediction = await (privateAccount ? predictGame(payload, null, { privateAccount }) : predictGame(payload, userId));
       const predictionKey = buildMatchupKey(prediction);
       setPrediction?.(key, prediction);
       if (predictionKey && predictionKey !== key) {
         setPrediction?.(predictionKey, prediction);
+      }
+      if (privateAccount) {
+        await savePrivateForecast(userId, prediction, game);
+        try { await refreshHistory?.(); } catch { /* forecast was saved, History can retry independently */ }
+        return;
       }
       let refreshedFromServer = false;
       if (typeof refreshHistory === "function") {

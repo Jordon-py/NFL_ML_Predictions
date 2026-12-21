@@ -1,0 +1,14 @@
+.profile-card form { display:grid; gap:1rem; max-width:29rem; margin-block:1.4rem; }
+.profile-card label { display:grid; gap:.35rem; font-weight:650; }
+.profile-card input,.profile-card select,.profile-card button {
+  font:inherit; min-height:44px; padding:.6rem .85rem; border-radius:.55rem;
+  border:1px solid var(--line, #58748d);
+}
+.profile-card input,.profile-card select {
+  color:var(--text, #edf6ff); background:var(--surface, #112236); width:100%;
+}
+.profile-card button { color:#071c24; background:#82e8cf; width:fit-content; font-weight:750; }
+.profile-card button:disabled { opacity:.6; cursor:not-allowed; }
+.profile-card :is(button,input,select):focus-visible { outline:2px solid #82e8cf; outline-offset:3px; }
+.profile-card .profile-signout { background:transparent; color:inherit; margin-top:.9rem; }
+.profile-identity { margin:.9rem 0; overflow-wrap:anywhere; }

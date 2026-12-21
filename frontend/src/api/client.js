@@ -1020,7 +1020,7 @@ export async function getSeasonContext(scheduleRows = null, statusOverview = nul
 // Cognitive endpoints (compute)
 // -------------------------
 
-export async function predictGame(payload, userId = null) {
+export async function predictGame(payload, userId = null, options = {}) {
   // Reuse the same normalization rules that the dashboard uses before it stores keys.
   const body = buildGamePredictPayload(payload);
 
@@ -1034,10 +1034,10 @@ export async function predictGame(payload, userId = null) {
     throw new Error("predictGame requires {home_team, away_team, season, week}");
   }
 
-  return fetchJson("/predict", {
+  return fetchJson(options.privateAccount ? "/forecast" : "/predict", {
     method: "POST",
     body: JSON.stringify(body),
-    ...(buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
+    ...(!options.privateAccount && buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
   });
 }
 
