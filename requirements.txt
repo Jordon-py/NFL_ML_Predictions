@@ -61,3 +61,6 @@ urllib3==2.7.0
 uvicorn==0.24.0
 watchfiles==1.1.1
 websockets==15.0.1
+# Private account ledger
+psycopg[binary]>=3.2.6,<4
+PyJWT>=2.10.1,<3

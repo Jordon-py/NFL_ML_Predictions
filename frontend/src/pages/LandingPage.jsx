@@ -9,16 +9,22 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
   const destination = getDashboardDestination(location.state?.from);
   const slate = parseSlateLink(destination.split('?')[1]);
   const [email, setEmail] = useState(authSession.user?.email || '');
-  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const result = onSignIn(email, password);
+    if (busy) return;
+    setBusy(true);
+    const result = await onSignIn(email.trim(), sent ? code : undefined);
+    setBusy(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
+    if (!sent) { setSent(true); return; }
     navigate(destination, { replace: true });
   }
 
@@ -53,29 +59,29 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
             </>
           ) : (
             <>
-              <h2 id="access-title">Sign in on this device</h2>
+              <h2 id="access-title">{sent ? 'Check your email' : 'Your private playbook'}</h2>
+              {authSession.message && <p role="status">{authSession.message}</p>}
+              {authSession.retry && <button onClick={authSession.retry}>Retry session</button>}
               <form onSubmit={handleSubmit} onChange={() => setError('')}>
-                <label>
-                  Email
-                  <input required name="email" type="email" value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com" autoComplete="email" />
-                </label>
-                <label>
-                  Local passphrase
-                  <input required name="passphrase" type="password" value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="At least 6 characters" autoComplete="new-password"
-                    aria-describedby="session-note" />
-                </label>
-                <p id="session-note">
-                  Use a throwaway phrase. This browser checks length only and remembers
-                  your email. It doesn’t verify your identity.
-                </p>
+                {sent ? <>
+                  <p>Enter the single-use code sent to {email}.</p>
+                  <label>Verification code
+                    <input autoFocus required pattern="[0-9]{6,10}" inputMode="numeric"
+                      autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} />
+                  </label>
+                </> : <>
+                  <p>Sign in or create your account with a one-time email code. Use the same email to recover access.</p>
+                  <label>Email
+                    <input required type="email" autoComplete="email" value={email}
+                      placeholder="you@example.com" onChange={e => setEmail(e.target.value)} />
+                  </label>
+                </>}
                 {error && <p role="alert">{error}</p>}
-                <button type="submit">
-                  {slate ? `Continue to Week ${slate.week}` : 'Sign in'}
+                <button type="submit" disabled={busy}>
+                  {busy ? 'Please wait…' : !sent ? 'Email me a code' : slate ? `Continue to Week ${slate.week}` : 'Verify and continue'}
                 </button>
+                {sent && <button className="landing-signout" type="button" disabled={busy}
+                  onClick={() => { setCode(''); setSent(false); setError(''); }}>Change email or resend</button>}
               </form>
             </>
           )}

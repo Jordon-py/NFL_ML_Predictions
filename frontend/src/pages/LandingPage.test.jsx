@@ -21,31 +21,33 @@ function visit(from, signIn, user = null) {
   );
 }
 
-it('identifies a shared week and opens its normalized address after sign-in', () => {
+it('identifies a shared week and opens its normalized address after sign-in', async () => {
   const signIn = vi.fn(() => ({ ok: true }));
   visit('/app?week=17&season=2026&unexpected=123', signIn);
   expect(screen.getByText('2026 season · Week 17')).toBeTruthy();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'test@example.com' } });
-  fireEvent.change(screen.getByLabelText('Local passphrase'), { target: { value: 'example' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+  fireEvent.change(await screen.findByLabelText('Verification code'), { target: { value: '123456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue to Week 17' }));
-  expect(signIn).toHaveBeenCalledWith('test@example.com', 'example');
-  expect(screen.getByText('/app?season=2026&week=17')).toBeTruthy();
+  expect(signIn).toHaveBeenCalledWith('test@example.com', '123456');
+  expect(await screen.findByText('/app?season=2026&week=17')).toBeTruthy();
 });
 
-it('shows feedback, clears it on edit and rejects an invalid return target', () => {
+it('shows feedback, clears it on edit and rejects an invalid return target', async () => {
   const signIn = vi.fn(() => ({ ok: true })).mockReturnValueOnce({ ok: false, message: 'Try again' });
   visit('//external.example', signIn);
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'test@example.com' } });
-  const field = screen.getByLabelText('Local passphrase');
-  fireEvent.change(field, { target: { value: 'short' } });
-  const button = screen.getByRole('button', { name: 'Sign in' });
+  const field = screen.getByLabelText('Email');
+  const button = screen.getByRole('button', { name: 'Email me a code' });
   fireEvent.click(button);
-  expect(screen.getByRole('alert').textContent).toBe('Try again');
-  fireEvent.change(field, { target: { value: 'longer' } });
+  expect((await screen.findByRole('alert')).textContent).toBe('Try again');
+  fireEvent.change(field, { target: { value: 'new@example.com' } });
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(button);
-  expect(screen.getByText('/app')).toBeTruthy();
+  fireEvent.change(await screen.findByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and continue' }));
+  expect(await screen.findByText('/app')).toBeTruthy();
 });
 
 it('lets returning users skip the form', () => {

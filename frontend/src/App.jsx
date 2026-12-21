@@ -19,35 +19,13 @@ import {
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAuthSession } from './hooks/useAuthSession';
-import NavBar from './components/NavBar/NavBar';
+import AccountPage from './pages/AccountPage';
 import { parseSlateLink, slatePath } from './utils/slateLinks';
 
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
 const HistoryPage = lazy(() => import('./components/HistoryPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
-
-function SettingsPage({ authSession, onSignOut }) {
-  return (
-    <div className="settings-page-shell">
-      <NavBar authSession={authSession} onSignOut={onSignOut} />
-      <main className="settings-page">
-        <div className="settings-page__card">
-          <p className="settings-page__eyebrow">Account</p>
-          <h1>Keep your forecasting workspace organized.</h1>
-          <p>
-            Your recent forecasts stay tied to this email on this device, so you can return to
-            the dashboard, review history, and pick up where you left off.
-          </p>
-          <p>
-            When you are finished, sign out to clear the active session and start fresh the next
-            time you open the app.
-          </p>
-        </div>
-      </main>
-    </div>
-  );
-}
 
 function NotFoundPage({ isSignedIn }) {
   return (
@@ -73,7 +51,6 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
     current,
     history,
     historySummary,
-    historyStatus,
     health,
     seasonContext,
     scheduleLoading,
@@ -82,7 +59,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
     setPrediction,
     setLoading,
     setError,
-    pushHistory,
+    historyStatus,
     refreshHistory,
     resetHistory,
     count,
@@ -118,7 +95,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             setPrediction={setPrediction}
             setLoading={setLoading}
             setError={setError}
-            pushHistory={pushHistory}
+            historyStatus={historyStatus}
             refreshHistory={refreshHistory}
             seasonContext={seasonContext}
             linkedSlate={linkedSlate}
@@ -134,20 +111,20 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             history={history}
             health={health}
             onClearHistory={resetHistory}
-            historyCount={count}
-            historySummary={historySummary}
             historyStatus={historyStatus}
             onRefreshHistory={refreshHistory}
+            historyCount={count}
+            historySummary={historySummary}
           />
         )}
       />
       <Route
         path="stats"
-        element={<StatsPage authSession={authSession} onSignOut={onSignOut} />}
+        element={<StatsPage history={history} summary={historySummary} historyStatus={historyStatus} refreshHistory={refreshHistory} authSession={authSession} onSignOut={onSignOut} />}
       />
       <Route
         path="settings"
-        element={<SettingsPage authSession={authSession} onSignOut={onSignOut} />}
+        element={<AccountPage authSession={authSession} onSignOut={onSignOut} />}
       />
       <Route path="*" element={<NotFoundPage isSignedIn />} />
     </Routes>
@@ -162,11 +139,12 @@ function ProtectedAppShell({ authSession, onSignOut }) {
     return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
   }
 
-  return <PredictionAppRoutes authSession={authSession} onSignOut={onSignOut} />;
+  return <PredictionAppRoutes key={authSession.userId} authSession={authSession} onSignOut={onSignOut} />;
 }
 
 function App() {
   const authSession = useAuthSession();
+  if (authSession.loading) return <main role="status">Restoring account…</main>;
 
   return (
     <ErrorBoundary>

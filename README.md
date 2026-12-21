@@ -44,7 +44,7 @@ Deploy intent:
 ## What This Repo Actually Does
 
 - Serves NFL schedule, health, status, prediction, and history endpoints through `backend/routes/api.py`, with route-facing workflows in `backend/services/api_runtime.py` and app bootstrap in `backend/main.py`.
-- Stores user-scoped prediction history in SQLite first, with JSON files as a fallback.
+- Stores verified profiles, sessions and personal forecasts in PostgreSQL.
 - Builds cleaned training datasets into `backend/data/datasets/`.
 - Trains score and win-probability models and promotes bundles for serving.
 - Ships a React app with a protected dashboard, history view, and status page.
@@ -154,13 +154,11 @@ The backend prediction path was iterated in three passes:
 - During true offseason, if the next season schedule is bundled or available through `nflreadpy`, the backend shows the upcoming season's earliest week instead of a stale archived slate.
 - If no current or future season schedule exists anywhere, the backend falls back to the latest available archived slate rather than returning an empty schedule.
 
-### History is user-scoped
+### Private account history
 
-The frontend sends `X-User-Id`, and the backend uses that to isolate prediction history.
-
-- Primary store: SQLite-backed history and summary metrics
-- Fallback: JSON ledgers under `backend/Predictions/users/<user-storage-key>/`
-- The current session is local-device convenience state, not real server-side authentication
+See [Account setup, preview and rollback](docs/accounts.md). Sign in by email code.
+The API verifies sessions for private routes. Public prediction requests do not write user history.
+Legacy email-keyed records stay separate.
 
 ## Frontend Architecture In One Minute
 
@@ -192,7 +190,9 @@ The frontend sends `X-User-Id`, and the backend uses that to isolate prediction 
 
 ### History
 
-- `GET /history?limit=N`
+- `GET /me/history?offset=0&limit=100` returns account records and aggregate metrics.
+- `POST /me/forecast` generates a forecast. `POST /me/save` saves its signed receipt.
+- `GET /history` and `DELETE /history` require an account session.
 - `GET /history/summary`
 
 ### Admin
@@ -216,8 +216,10 @@ backend/
   main.py                      FastAPI app and runtime orchestration
   builddataset.py              Canonical dataset build entrypoint
   train_models.py              Canonical training entrypoint
-  prediction_store.py          User-scoped history persistence
-  sqlite_store.py              SQLite-backed prediction history
+  accounts.py                  Verified email and signed forecast receipts
+  account_store.py             Private account persistence
+  prediction_store.py          Legacy history, offline only
+  sqlite_store.py              Score cache and legacy storage
   app/core/settings.py         Environment settings and path resolution
   scripts/                     Backend operations and audit scripts
   data/
@@ -285,7 +287,7 @@ Runtime smoke checks:
 ```bash
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/health/pipeline
-curl http://127.0.0.1:8000/status/overview -H "X-User-Id: analyst@example.com"
+curl http://127.0.0.1:8000/status/overview
 curl -X POST http://127.0.0.1:8000/predict ^
   -H "Content-Type: application/json" ^
   -d "{\"home_team\":\"LAC\",\"away_team\":\"ARI\",\"season\":2026,\"week\":1}"
@@ -305,7 +307,7 @@ curl -X POST http://127.0.0.1:8000/predict ^
 
 - Confirm Vercel `VITE_API_BASE_URL` points at the canonical Heroku backend URL.
 - In local dev, prefer `VITE_API_DEV=http://127.0.0.1:8000`.
-- Older deployments may not expose `/history/summary` or queryable `/schedule`; the frontend now falls back, but a backend redeploy is still the clean fix.
+- Verify that the account API and database migration are available before enabling the new frontend.
 
 ### Training seems to use the wrong dataset
 

@@ -92,52 +92,14 @@ describe("client compatibility fallbacks", () => {
     vi.restoreAllMocks();
   });
 
-  it("builds history summary from history entries when /history/summary is unavailable", async () => {
-    const fetchMock = vi.fn(async (url) => {
-      const target = String(url);
-      if (target.includes("/history/summary")) {
-        return jsonResponse({ detail: "not found" }, 404);
-      }
-      if (target.includes("/history?limit=250")) {
-        return jsonResponse({
-          entries: [
-            {
-              ts: "2026-03-20T00:00:00.000Z",
-              season: 2025,
-              week: 1,
-              home_team: "BUF",
-              away_team: "KC",
-              home_score: 24,
-              away_score: 20,
-              home_win_probability: 0.68,
-              away_win_probability: 0.32,
-              final_home_score: 27,
-              final_away_score: 20,
-            },
-          ],
-          total: 1,
-        });
-      }
-      throw new Error(`Unexpected fetch: ${target}`);
-    });
-
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { getHistorySummary } = await import("./client.js");
-
-    const summary = await getHistorySummary("tester");
-    const summaryAgain = await getHistorySummary("tester");
-
-    expect(summary.total_predictions).toBe(1);
-    expect(summary.resolved_games).toBe(1);
-    expect(summary.win_rate).toBe(1);
-    expect(summary.avg_abs_spread_error).toBe(3);
-    expect(summary.avg_confidence).toBe(0.68);
-    expect(summaryAgain.total_predictions).toBe(1);
-
-    const urls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(urls.filter((url) => url.includes("/history/summary"))).toHaveLength(1);
-    expect(urls.filter((url) => url.includes("/history?limit=250"))).toHaveLength(2);
+  it("loads history beyond the first page and propagates failed reads", async () => {
+    const { getPredictionHistory } = await import("./client.js");
+    const summary = { total_predictions: 251 };
+    const request = vi.fn().mockResolvedValueOnce({ entries: Array(250).fill({}), summary })
+      .mockResolvedValueOnce({ entries: [{}], summary }).mockRejectedValueOnce(new Error("offline"));
+    expect((await getPredictionHistory(request)).entries).toHaveLength(251);
+    expect(request.mock.calls[1][0]).toContain("offset=250");
+    await expect(getPredictionHistory(request)).rejects.toThrow("offline");
   });
 
   it("loads a requested slate from bundled schedule CSV when queried /schedule is unavailable", async () => {

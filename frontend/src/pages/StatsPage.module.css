@@ -80,3 +80,8 @@
   .header { grid-column: 1 / -1; }
   .panel { align-self: start; }
 }
+.personal { grid-column: 1 / -1; background:linear-gradient(115deg,#0d2945,#07152b); }
+.totals { display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem; margin:1rem 0; }
+.totals dt { color:#abc9df; font-size:.87rem; }
+.totals dd { margin:.3rem 0 0; font-size:clamp(1.7rem,5vw,2.5rem); font-weight:700; color:#95e3ff; }
+.personal .games a { margin:0; padding-block:.25rem }

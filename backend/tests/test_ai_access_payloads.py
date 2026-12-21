@@ -2,6 +2,7 @@ from pathlib import Path
 import asyncio
 
 import pandas as pd
+import pytest
 
 from backend.services import api_runtime as svc
 
@@ -200,7 +201,7 @@ def test_predict_http_keeps_v1_numbers_with_or_without_commentary(monkeypatch):
     monkeypatch.setattr(svc, "state", state)
     monkeypatch.setattr(svc, "PREDICT_CACHE_TTL_SEC", 0)
     monkeypatch.setattr(main, "PREDICT_CACHE_TTL_SEC", 0)
-    monkeypatch.setattr(svc, "_persist_prediction_for_request", lambda *_: None)
+    monkeypatch.setattr(svc, "_ensure_training_metrics_plot", lambda: pytest.fail("Charts must be lazy"))
     state._load_dataset()
     state._load_models()
     assert state.models_metadata["bundle_version"] == "v1"

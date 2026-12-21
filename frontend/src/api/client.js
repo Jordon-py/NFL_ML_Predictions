@@ -107,7 +107,6 @@ const RECENT_FALLBACK_LOGS = new Map();
 // Cache one-time endpoint capability checks so the app does not keep retrying
 // known-missing routes against older deployments on every render.
 const ENDPOINT_SUPPORT = {
-  historySummary: null,
   scheduleQuery: null,
   nextWeekSchedule: null,
 };
@@ -317,19 +316,6 @@ function buildPublicAssetPath(relativePath) {
   return `${base}${String(relativePath ?? "").replace(/^\/+/, "")}`;
 }
 
-function toIsoStringOrNull(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function pickLatestIso(currentValue, candidateValue) {
-  const candidateIso = toIsoStringOrNull(candidateValue);
-  if (!candidateIso) return currentValue;
-  if (!currentValue) return candidateIso;
-  return new Date(candidateIso) > new Date(currentValue) ? candidateIso : currentValue;
-}
-
 function normalizeScheduleRows(rows) {
   if (!Array.isArray(rows)) return [];
   return rows.map((game) => {
@@ -368,86 +354,6 @@ function dedupeScheduleRows(rows) {
     out.push(row);
   }
   return out;
-}
-
-/**
- * Build summary metrics from raw history entries.
- *
- * This is the compatibility path for older backends that expose `/history`
- * but not `/history/summary`. Keeping the logic here lets newer UI surfaces
- * depend on one normalized summary shape without caring where it came from.
- */
-function buildHistorySummaryFromEntries(entries = [], totalOverride = null) {
-  const rows = Array.isArray(entries) ? entries : [];
-  let resolvedGames = 0;
-  let correctPredictions = 0;
-  let spreadErrorTotal = 0;
-  let spreadErrorCount = 0;
-  let confidenceTotal = 0;
-  let confidenceCount = 0;
-  let latestPredictionAt = null;
-  let lastScoreSyncAt = null;
-
-  for (const entry of rows) {
-    if (!entry || typeof entry !== "object") continue;
-
-    latestPredictionAt = pickLatestIso(
-      latestPredictionAt,
-      entry.ts || entry.timestamp || entry.created_at || entry.predicted_at || null
-    );
-
-    const homeProb = toNumberOrNull(entry.home_win_probability);
-    const awayProb = toNumberOrNull(entry.away_win_probability);
-    if (homeProb != null || awayProb != null) {
-      confidenceTotal += Math.max(homeProb ?? 0, awayProb ?? 0);
-      confidenceCount += 1;
-    }
-
-    const actualHome = toNumberOrNull(entry.final_home_score ?? entry.actual_home_score);
-    const actualAway = toNumberOrNull(entry.final_away_score ?? entry.actual_away_score);
-    if (actualHome == null || actualAway == null) continue;
-
-    resolvedGames += 1;
-    lastScoreSyncAt = pickLatestIso(
-      lastScoreSyncAt,
-      entry.score_updated_at || entry.last_score_sync_at || entry.updated_at || null
-    );
-
-    const predictedHome = toNumberOrNull(entry.home_score);
-    const predictedAway = toNumberOrNull(entry.away_score);
-    const predictedDiff =
-      predictedHome != null && predictedAway != null
-        ? predictedHome - predictedAway
-        : toNumberOrNull(entry.point_diff);
-    const actualDiff = actualHome - actualAway;
-
-    if (predictedDiff != null) {
-      spreadErrorTotal += Math.abs(predictedDiff - actualDiff);
-      spreadErrorCount += 1;
-    }
-
-    let predictedHomeWins = null;
-    if (predictedDiff != null) {
-      predictedHomeWins = predictedDiff >= 0;
-    } else if (homeProb != null || awayProb != null) {
-      predictedHomeWins = (homeProb ?? 0) >= (awayProb ?? 0);
-    }
-
-    if (predictedHomeWins != null) {
-      const actualHomeWins = actualDiff >= 0;
-      if (predictedHomeWins === actualHomeWins) correctPredictions += 1;
-    }
-  }
-
-  return normalizeHistorySummaryResponse({
-    total_predictions: Number.isFinite(Number(totalOverride)) ? Number(totalOverride) : rows.length,
-    resolved_games: resolvedGames,
-    win_rate: resolvedGames > 0 ? correctPredictions / resolvedGames : null,
-    avg_abs_spread_error: spreadErrorCount > 0 ? spreadErrorTotal / spreadErrorCount : null,
-    avg_confidence: confidenceCount > 0 ? confidenceTotal / confidenceCount : null,
-    latest_prediction_at: latestPredictionAt,
-    last_score_sync_at: lastScoreSyncAt,
-  });
 }
 
 function buildKickoffFromScheduleRow(row) {
@@ -690,27 +596,6 @@ function createStatusOverviewFallback(totalPredictions = 0) {
   };
 }
 
-function normalizeHistoryResponse(payload) {
-  if (Array.isArray(payload)) {
-    return { entries: payload, total: payload.length, summary: null };
-  }
-
-  if (payload && Array.isArray(payload.entries)) {
-    return {
-      entries: payload.entries,
-      total: Number.isFinite(Number(payload.total))
-        ? Number(payload.total)
-        : payload.entries.length,
-      summary:
-        payload.summary && typeof payload.summary === "object" && !Array.isArray(payload.summary)
-          ? payload.summary
-          : null,
-    };
-  }
-
-  return { entries: [], total: 0, summary: null };
-}
-
 /**
  * Normalize backend and fallback summary payloads into one stable frontend
  * contract so dashboard, history, and stats pages can stay in sync.
@@ -750,10 +635,6 @@ function normalizeHistorySummaryResponse(payload) {
     latest_prediction_at: payload.latest_prediction_at || null,
     last_score_sync_at: payload.last_score_sync_at || null,
   };
-}
-
-function buildUserHeaders(userId) {
-  return userId ? { "X-User-Id": String(userId) } : undefined;
 }
 
 /**
@@ -857,8 +738,7 @@ export async function getStatusOverview(userId = null) {
   // This endpoint is optional. Some older deployments only expose `/health`
   // and `/history`, so the UI degrades to a safe, low-detail snapshot.
   try {
-    const headers = buildUserHeaders(userId);
-    const res = await fetchJson("/status/overview", headers ? { headers } : {});
+    const res = await fetchJson("/status/overview");
 
     if (res && typeof res === "object") {
       const dataset = res.dataset ?? { rows: 0 };
@@ -1037,7 +917,6 @@ export async function predictGame(payload, userId = null) {
   return fetchJson("/predict", {
     method: "POST",
     body: JSON.stringify(body),
-    ...(buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
   });
 }
 
@@ -1057,7 +936,6 @@ export async function getPremiumExplanation(payload, userId = null) {
     body: JSON.stringify(body),
     retryAttempts: 0,
     timeoutMs: PREMIUM_REQUEST_TIMEOUT_MS,
-    ...(buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
   });
 }
 
@@ -1073,52 +951,26 @@ export async function premiumChat(message, season = null, week = null, userId = 
     body: JSON.stringify(body),
     retryAttempts: 0,
     timeoutMs: PREMIUM_REQUEST_TIMEOUT_MS,
-    ...(buildUserHeaders(userId) ? { headers: buildUserHeaders(userId) } : {}),
   });
 }
 
-export async function getPredictionHistory(limit = 100, userId = null) {
-  const safeLimit = Number.isFinite(Number(limit)) ? Number(limit) : 100;
-  const headers = buildUserHeaders(userId);
-  const result = await fetchJson(`/history?limit=${safeLimit}`, headers ? { headers } : {});
-  return normalizeHistoryResponse(result);
+export async function getPredictionHistory(request) {
+  const entries = [];
+  let summary;
+  do {
+    const page = await request(`/me/history?limit=250&offset=${entries.length}`);
+    if (!Array.isArray(page?.entries) || !Number.isInteger(page.summary?.total_predictions)
+        || (!page.entries.length && entries.length < page.summary.total_predictions)) {
+      throw new Error("Could not verify saved history.");
+    }
+    summary = page.summary;
+    entries.push(...page.entries);
+  } while (entries.length < summary.total_predictions);
+  return { entries, summary };
 }
+
+export const clearPredictionHistory = request => request("/history", "DELETE");
 
 export function getModelStatus() {
   return fetchJson("/status/models");
-}
-
-export async function clearPredictionHistory(userId = null) {
-  const headers = buildUserHeaders(userId);
-  return fetchJson("/history", {
-    method: "DELETE",
-    ...(headers ? { headers } : {}),
-  });
-}
-
-export async function getHistorySummary(userId = null) {
-  if (ENDPOINT_SUPPORT.historySummary !== false) {
-    try {
-      const headers = buildUserHeaders(userId);
-      const res = await fetchJson("/history/summary", headers ? { headers } : {});
-      ENDPOINT_SUPPORT.historySummary = true;
-      return normalizeHistorySummaryResponse(res);
-    } catch (error) {
-      if (!isHttpNotFound(error)) {
-        warnUnlessAbort("[client] History summary endpoint unavailable; using empty summary", error);
-        return normalizeHistorySummaryResponse(null);
-      }
-      ENDPOINT_SUPPORT.historySummary = false;
-    }
-  }
-
-  try {
-    // Compatibility path: compute the summary client-side from `/history`
-    // when the backend has not been redeployed with `/history/summary` yet.
-    const history = await getPredictionHistory(250, userId);
-    return buildHistorySummaryFromEntries(history.entries, history.total);
-  } catch (error) {
-    warnUnlessAbort("[client] History summary endpoint unavailable; using empty summary", error);
-    return normalizeHistorySummaryResponse(null);
-  }
 }

@@ -20,7 +20,10 @@ from backend.schemas_pipeline_status import (
 from backend.services import api_runtime as svc
 from backend.services.release_identity import get_release_identity
 
+from backend.accounts import account_router
+
 router = APIRouter()
+router.include_router(account_router())
 
 
 def _route(
@@ -72,12 +75,6 @@ _route("/metadata/model-learning", svc.get_model_learning_metadata, ["GET"])
 _route("/api/metadata/model-learning", svc.get_model_learning_metadata, ["GET"])
 _route("/artifacts/models/training-metrics-plot.png", svc.get_training_metrics_plot, ["GET"])
 _route("/api/artifacts/models/training-metrics-plot.png", svc.get_training_metrics_plot, ["GET"])
-_route(
-    "/history/summary/memory",
-    svc.get_memory_history_summary,
-    ["GET"],
-    response_model=svc.HistoryMetricsResponse,
-)
 _route("/status/models", svc.get_model_status, ["GET"])
 _route("/status/release", get_release_identity, ["GET"])
 _route("/status/runtime", svc.get_runtime_status, ["GET"], response_model=svc.RuntimeStatusResponse)
@@ -101,10 +98,6 @@ _route("/api/predict/next-week", svc.get_next_week_prediction_inputs, ["GET"])
 _route("/predict/next-week", svc.get_next_week_prediction_inputs, ["GET"])
 _route("/api/teams/logos", svc.get_team_logo_metadata, ["GET"], response_model=svc.TeamLogosResponse)
 _route("/teams/logos", svc.get_team_logo_metadata, ["GET"], response_model=svc.TeamLogosResponse)
-
-_route("/history", svc.list_prediction_history, ["GET"], response_model=List[svc.HistoryEntryResponse])
-_route("/history/summary", svc.get_prediction_history_summary, ["GET"], response_model=svc.HistorySummaryResponse)
-_route("/history", svc.clear_prediction_history_for_request, ["DELETE"])
 
 _route("/api/premium/explain", svc.explain_prediction_with_ai, ["POST"])
 _route("/premium/explain", svc.explain_prediction_with_ai, ["POST"])

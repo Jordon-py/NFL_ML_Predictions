@@ -67,6 +67,8 @@ function normalizeHistoryRow(event, index) {
 
   return {
     id: `${event?.game_id || buildGameLabel(event, index)}-${event?.ts || event?.timestamp || ""}-${index}`,
+    replay: event.kind === "replay",
+    model: event.model_version,
     timestamp: toDateOrNull(event?.ts || event?.timestamp || event?.time || null),
     label: buildGameLabel(event, index),
     matchup: buildReadableMatchup(event),
@@ -114,6 +116,7 @@ export default function HistoryChart({ history = [], summary = null }) {
     
     // Status Filter
     if (filter === "resolved") result = result.filter((row) => row.resolved);
+    if (filter === "replay") result = result.filter(row => row.replay);
     if (filter === "pending") result = result.filter((row) => !row.resolved);
     
     // Search Filter
@@ -154,7 +157,7 @@ export default function HistoryChart({ history = [], summary = null }) {
       : rows.filter((row) => row.resolved).length;
   const totalPredictions =
     typeof summary?.total_predictions === "number" ? summary.total_predictions : rows.length;
-  const winRate = typeof summary?.win_rate === "number" ? `${Math.round(summary.win_rate * 100)}%` : "n/a";
+  const winRate = typeof summary?.win_rate === "number" ? `${Math.round(summary.win_rate * 100)}%` : "—";
   const avgSpreadError =
     typeof summary?.avg_abs_spread_error === "number"
       ? `${summary.avg_abs_spread_error.toFixed(1)} pts`
@@ -197,7 +200,7 @@ export default function HistoryChart({ history = [], summary = null }) {
 
       <section className="history-chart__summary" aria-label="History summary">
         <SummaryTile label="Resolved" value={resolvedCount} detail="Games with final scores" />
-        <SummaryTile label="Win rate" value={winRate} detail="Correct winner calls" />
+        <SummaryTile label="Win rate" value={winRate} detail={`${summary?.graded ?? 0} graded · ${summary?.ties ?? 0} ties`} />
         <SummaryTile label="Spread error" value={avgSpreadError} detail="Average absolute margin miss" />
         <SummaryTile
           label="Confidence"
@@ -262,6 +265,7 @@ export default function HistoryChart({ history = [], summary = null }) {
             { key: "all", label: "All" },
             { key: "resolved", label: "Resolved" },
             { key: "pending", label: "Pending" },
+            { key: "replay", label: "Replays" },
           ].map((option) => (
             <button
               key={option.key}
@@ -284,7 +288,7 @@ export default function HistoryChart({ history = [], summary = null }) {
 
       <div className="history-chart__grid">
         {displayRows.map((row) => {
-          const resultLabel = !row.resolved ? "Pending" : row.actualDiff === 0 ? "Tie"
+          const resultLabel = row.replay ? "Replay" : !row.resolved ? "Pending" : row.actualDiff === 0 ? "Tie"
             : row.correct == null ? "Final" : row.correct ? "Correct" : "Missed";
           const marginMiss = row.actualDiff != null && row.predictedDiff != null
             ? `${Math.abs(row.actualDiff - row.predictedDiff).toFixed(1)} pts`
@@ -307,7 +311,7 @@ export default function HistoryChart({ history = [], summary = null }) {
                 <span className="history-card__at">@</span>
                 <span className="history-card__team">{row.matchup.home}</span>
               </div>
-              <span className="history-card__meta">{row.matchup.meta}</span>
+              <span className="history-card__meta">{row.matchup.meta}{row.model && ` · Model ${row.model}`}</span>
               <span className="history-card__compactLabel">{row.label}</span>
 
               <div className="history-card__takeaway">

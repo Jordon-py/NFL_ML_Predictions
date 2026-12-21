@@ -34,3 +34,7 @@ nflreadpy
 # FastAPI already depends on Starlette, but pinning here makes CORS explicit
 # and helps Heroku/Pipfiles resolve compatible versions during deployments.
 starlette==0.50.0
+
+# Private account ledger
+psycopg[binary]>=3.2.6,<4
+PyJWT>=2.10.1,<3

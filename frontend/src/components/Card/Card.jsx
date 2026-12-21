@@ -453,6 +453,11 @@ export default function Card({
               </button>
 
               <div className={styles.predictionBody}>
+                {prediction.kind && <div className={styles.actionHint} role="status">
+                  {prediction.kind === 'replay' ? 'Replay · ungraded' : 'Pregame'} · {prediction.saveError || 'Saved'}
+                  {prediction.saveError === 'Not saved' &&
+                    <button type="button" className={styles.predictButton} onClick={onClick}>Retry save</button>}
+                </div>}
                 <dl className={styles.forecastSummary}>
                   {hasProbability && (
                     <div>

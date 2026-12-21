@@ -68,9 +68,7 @@ const clientMocks = vi.hoisted(() => ({
         score_updated_at: "2026-03-21T00:00:00.000Z",
       },
     ],
-    total: 1,
-  })),
-  mockGetHistorySummary: vi.fn(async () => ({
+    summary: {
     total_predictions: 1,
     resolved_games: 1,
     win_rate: 1,
@@ -78,6 +76,7 @@ const clientMocks = vi.hoisted(() => ({
     avg_confidence: 0.64,
     latest_prediction_at: "2026-03-20T00:00:00.000Z",
     last_score_sync_at: "2026-03-21T00:00:00.000Z",
+    },
   })),
   mockGetOffseasonStatus: vi.fn(async () => ({
     offseason_mode: false,
@@ -109,7 +108,6 @@ const clientMocks = vi.hoisted(() => ({
 
 vi.mock("../api/client.js", () => ({
   getNextWeekSchedule: clientMocks.mockGetNextWeekSchedule,
-  getHistorySummary: clientMocks.mockGetHistorySummary,
   getHealthStatus: clientMocks.mockGetHealthStatus,
   getOffseasonStatus: clientMocks.mockGetOffseasonStatus,
   getPredictionHistory: clientMocks.mockGetPredictionHistory,
@@ -136,6 +134,7 @@ describe("usePredictionState", () => {
     expect(result.current.week).toBe(1);
     expect(result.current.seasonContext.current_season).toBe(2025);
     expect(result.current.history).toHaveLength(1);
+    expect(result.current.predictions["2025-1-BUF-KC"].home_score).toBe(24);
     expect(result.current.historySummary.total_predictions).toBe(1);
     expect(result.current.history[0].game_id).toBe("2025-1-BUF-KC");
     expect(result.current.history[0].final_home_score).toBe(27);
@@ -215,7 +214,7 @@ it("ignores a late schedule response and reuses history and logos across week ch
   expect(result.current.schedule[0].home_logo).toContain("buf.png");
   expect(clientMocks.mockGetPredictionHistory).toHaveBeenCalledTimes(1);
   expect(clientMocks.mockGetTeamLogos).toHaveBeenCalledTimes(1);
-  expect(clientMocks.mockGetHistorySummary).toHaveBeenCalledTimes(1);
+  expect(result.current.historySummary.total_predictions).toBe(1);
 });
 
 it("does not display old games under a new address when that schedule fails", async () => {

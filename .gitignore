@@ -190,3 +190,4 @@ backend/models/*.log
 
 # Local Netlify folder
 .netlify
+/preview.sqlite*

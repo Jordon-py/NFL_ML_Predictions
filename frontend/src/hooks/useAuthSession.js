@@ -1,87 +1,92 @@
-// ==========================================
-// File: frontend/src/hooks/useAuthSession.js
-// Role: React hook for UI state management.
-// Input Data: Hook params and state.
-// Output Data: State values and actions.
-// Dependencies: react
-// Notes: Consumed by App routing and landing/auth UI.
-// ==========================================
+import { useEffect, useState } from 'react';
+import { fetchJson } from '../api/client';
 
-import { useCallback, useMemo, useState } from 'react';
+const KEY = 'nfl.account.v2';
 
-const STORAGE_KEY = 'nfl_predict_local_session_v1';
-
-function readStoredSession() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw);
-    if (!parsed?.email || !parsed?.name) return null;
-    return parsed;
-  } catch {
-    return null;
+function openSession(token, expire) {
+  const controller = new AbortController();
+  const headers = { Authorization: `Bearer ${token}` };
+  async function request(path, method = 'GET', data) {
+    try {
+      return await fetchJson(path, {
+        method, headers, signal: controller.signal, retryAttempts: 0, cache: 'no-store',
+        ...(path === '/me/forecast' ? { timeoutMs: 60000 } : {}),
+        body: data == null ? undefined : JSON.stringify(data),
+      });
+    } catch (error) {
+      if (error.status === 401 && !controller.signal.aborted) { controller.abort(); expire(); }
+      throw error;
+    }
   }
-}
-
-function buildDisplayName(email) {
-  const prefix = (email || '').split('@')[0] || 'Analyst';
-  const formatted = prefix.replace(/[._-]+/g, ' ').trim();
-  return formatted
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
+  return { request, close: () => controller.abort(), headers };
 }
 
 export function useAuthSession() {
-  const [session, setSession] = useState(() => readStoredSession());
+  const [account, setAccount] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
-  const signIn = useCallback((email, password) => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    const normalizedPassword = (password || '').trim();
+  function expire() {
+    sessionStorage.removeItem(KEY);
+    setAccount(null);
+    setMessage('Session ended. Request a new code to continue.');
+  }
 
-    if (!normalizedEmail || !normalizedEmail.includes('@')) {
-      return { ok: false, message: 'Enter a valid email address.' };
-    }
-    if (normalizedPassword.length < 6) {
-      return { ok: false, message: 'Enter a local passphrase with at least 6 characters.' };
-    }
+  useEffect(() => {
+    let active = true;
+    const token = sessionStorage.getItem(KEY);
+    if (!token) { setLoading(false); return; }
+    const session = openSession(token, expire);
+    setLoading(true);
+    session.request('/me').then(user => {
+      if (active) { setAccount({ session, user }); setMessage(''); }
+    }).catch(error => {
+      if (active && error.status !== 401) setMessage('Could not restore your account. Try again.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; session.close(); };
+  }, [attempt]);
 
-    // This is intentionally local-only session state until a real auth backend exists.
-    const nextSession = {
-      email: normalizedEmail,
-      name: buildDisplayName(normalizedEmail),
-      signedInAt: new Date().toISOString(),
-    };
+  useEffect(() => {
+    if (!account) return;
+    const timeout = setTimeout(() => { account.session.close(); expire(); }, Math.max(0, account.user.expires * 1000 - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [account]);
 
+  async function signIn(email, code) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-    } catch {
-      return { ok: false, message: 'Unable to save your session on this device.' };
+      const result = await fetchJson(code ? '/auth/verify' : '/auth/code', {
+        method: 'POST', body: JSON.stringify({ email, code }), retryAttempts: 0,
+      });
+      setMessage('');
+      if (!code) return { ok: true };
+      const { token, ...user } = result;
+      if (!token || !user.id) throw new Error('Missing session');
+      sessionStorage.setItem(KEY, token);
+      setAccount({ user, session: openSession(token, expire) });
+      return { ok: true };
+    } catch (error) {
+      const detail = error.body?.detail;
+      return { ok: false, message: typeof detail === 'string' ? detail : 'Could not verify your request. Try again.' };
     }
+  }
 
-    setSession(nextSession);
-    return { ok: true };
-  }, []);
+  function signOut() {
+    const { headers, close } = account.session;
+    close();
+    sessionStorage.removeItem(KEY);
+    setAccount(null);
+    setMessage('');
+    fetchJson('/auth/logout', { method: 'POST', headers, keepalive: true })
+      .catch(() => setMessage('Signed out here. Server revocation could not be confirmed.'));
+  }
 
-  const signOut = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Local sign-out should still proceed even if storage cleanup fails.
-    }
-    setSession(null);
-  }, []);
+  async function rename(name) {
+    const user = await account.session.request('/me', 'PATCH', { name });
+    setAccount(current => current?.session === account.session ? { ...current, user } : current);
+  }
 
-  return useMemo(
-    () => ({
-      user: session,
-      userId: session?.email || null,
-      isAuthenticated: Boolean(session),
-      signIn,
-      signOut,
-    }),
-    [session, signIn, signOut],
-  );
+  return { signIn, signOut, rename, loading, message, user: account?.user,
+    userId: account?.user.id, request: account?.session.request, isAuthenticated: !!account,
+    retry: sessionStorage.getItem(KEY) && !account ? () => setAttempt(n => n + 1) : null };
 }

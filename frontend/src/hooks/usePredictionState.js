@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   clearPredictionHistory,
   getHealthStatus as fetchHealth,
-  getHistorySummary,
   getNextWeekSchedule,
   getOffseasonStatus,
   getPredictionHistory,
@@ -19,12 +18,8 @@ import {
   getSeasonContext,
   getTeamLogos,
 } from "../api/client.js";
-import {
-  buildGameKey,
-  loadPredictionHistoryFromStorage,
-  MAX_HISTORY_ENTRIES,
-  PREDICTION_HISTORY_KEY,
-} from "../utils/predictionContextUtils.js";
+import { buildGameKey } from "../utils/predictionContextUtils.js";
+import { buildMatchupKey } from "../utils/gameUtils.js";
 
 const INITIAL_HEALTH = { status: "loading", mode: "none" };
 const HEALTH_POLL_MS = 25000; // Poll every 25 seconds - balanced load reduction
@@ -227,15 +222,11 @@ function buildOffseasonStatusContext(status = null) {
 export function usePredictionState(authSession = null, linkedSlate = null) {
   const linkedSeason = linkedSlate?.season;
   const linkedWeek = linkedSlate?.week;
-  const userId = authSession?.userId || "anonymous";
-  const historyStorageKey = `${PREDICTION_HISTORY_KEY}:${userId}`;
+  const request = authSession?.request;
   const [rows, setRows] = useState([]);
   const [week, setWeek] = useState(null);
   const [predictions, setPredictions] = useState({});
-  const [history, setHistory] = useState(() => {
-    const stored = loadPredictionHistoryFromStorage(historyStorageKey);
-    return Array.isArray(stored) ? stored.map(ensureHistoryEntry) : [];
-  });
+  const [history, setHistory] = useState([]);
   const [historyStatus, setHistoryStatus] = useState("loading");
   const historyRequest = useRef(0);
   const [historySummary, setHistorySummary] = useState(INITIAL_HISTORY_SUMMARY);
@@ -251,48 +242,38 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const [teamMeta, setTeamMeta] = useState({});
   const schedule = useMemo(() => applyTeamMeta(rows, teamMeta), [rows, teamMeta]);
 
-  useEffect(() => {
-    const stored = loadPredictionHistoryFromStorage(historyStorageKey);
-    setHistory(Array.isArray(stored) ? stored.map(ensureHistoryEntry) : []);
-    setPredictions({});
-    setErrorsByKey({});
-    setLoadingByKey({});
-    setCurrent(null);
-    setCurrentKey("");
-    setHistorySummary(INITIAL_HISTORY_SUMMARY);
-    setScheduleError(null);
-  }, [historyStorageKey]);
-
-  const refreshHistory = useCallback(
-    async (limit = MAX_HISTORY_ENTRIES) => {
-      const request = ++historyRequest.current;
-      setHistoryStatus("loading");
-      try {
-        const [result, summary] = await Promise.all([
-          getPredictionHistory(limit, userId), getHistorySummary(userId),
-        ]);
-        const entries = Array.isArray(result?.entries) ? result.entries : [];
-        if (request === historyRequest.current) {
-          setHistory(entries.map(ensureHistoryEntry));
-          setHistorySummary(summary || INITIAL_HISTORY_SUMMARY);
-          setHistoryStatus("ready");
+  const refreshHistory = useCallback(async () => {
+    setHistoryStatus("loading");
+    const id = ++historyRequest.current;
+    try {
+      const page = await getPredictionHistory(request);
+      if (id !== historyRequest.current) return;
+      const entries = page.entries.map(ensureHistoryEntry);
+      setHistory(entries);
+      setHistorySummary(page.summary);
+      setHistoryStatus("ready");
+      setPredictions(previous => {
+        const restored = {};
+        for (const entry of entries) {
+          const key = buildMatchupKey(entry);
+          if (!restored[key] || entry.kind === "pregame") restored[key] = entry;
         }
-        return entries;
-      } catch (error) {
-        if (request === historyRequest.current) setHistoryStatus("error");
-        throw error;
-      }
-    }, [userId]
-  );
+        // Never lose an unsaved forecast to a concurrent refresh.
+        for (const [key, value] of Object.entries(previous)) {
+          if (value.ticket) restored[key] = value;
+        }
+        return restored;
+      });
+    } catch {
+      if (id === historyRequest.current) setHistoryStatus("error");
+    }
+  }, [request]);
 
-  // Reload saved predictions on profile change, not on a schedule change.
   useEffect(() => {
     let active = true;
-    refreshHistory().catch(() => {});
-    getTeamLogos().then((logos) => {
-      if (active) setTeamMeta(logos || {});
-    }).catch(() => {});
-    return () => { active = false; historyRequest.current += 1; };
+    void refreshHistory();
+    getTeamLogos().then(logos => { if (active) setTeamMeta(logos || {}); }).catch(() => {});
+    return () => { active = false; historyRequest.current++; };
   }, [refreshHistory]);
 
   const loadScheduleForWeek = useCallback(async (season, round) => {
@@ -355,16 +336,6 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     return () => clearInterval(id);
   }, []);
 
-  // 3. History persistence (best-effort)
-  useEffect(() => {
-    try {
-      const trimmed = history.slice(0, MAX_HISTORY_ENTRIES);
-      localStorage.setItem(historyStorageKey, JSON.stringify(trimmed));
-    } catch (err) {
-      console.warn("History persistence failed", err);
-    }
-  }, [history, historyStorageKey]);
-
   const setLoading = useCallback((key, value) => {
     if (!key) return;
     setLoadingByKey((prev) => ({ ...prev, [key]: Boolean(value) }));
@@ -406,34 +377,16 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     [currentKey]
   );
 
-  const pushHistory = useCallback((entry) => {
-    if (!entry) return;
-    const normalized = ensureHistoryEntry(entry);
-    const entryKey = normalized?.game_id || buildGameKey(normalized?.game || normalized);
-    setHistory((prev) => [normalized, ...prev].slice(0, MAX_HISTORY_ENTRIES));
-    setHistorySummary((prev) => ({
-      ...prev,
-      total_predictions: Number(prev?.total_predictions || 0) + 1,
-      latest_prediction_at: normalized?.ts || prev?.latest_prediction_at || null,
-    }));
-    setCurrent(normalized);
-    if (entryKey) setCurrentKey(entryKey);
-  }, []);
-
   const resetHistory = useCallback(async () => {
-    await clearPredictionHistory(userId);
-    historyRequest.current += 1;
-    setHistoryStatus("ready");
+    await clearPredictionHistory(request);
+    historyRequest.current++;
     setHistory([]);
+    setPredictions({});
     setCurrent(null);
     setCurrentKey("");
     setHistorySummary(INITIAL_HISTORY_SUMMARY);
-    try {
-      localStorage.removeItem(historyStorageKey);
-    } catch (err) {
-      console.warn("History clear persistence cleanup failed", err);
-    }
-  }, [historyStorageKey, userId]);
+    setHistoryStatus("ready");
+  }, [request]);
 
   return {
     schedule,
@@ -444,7 +397,6 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     current,
     history,
     historySummary,
-    historyStatus,
     health,
     seasonContext,
     scheduleLoading,
@@ -452,7 +404,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
     setPrediction,
     setLoading,
     setError,
-    pushHistory,
+    historyStatus,
     refreshHistory,
     resetHistory,
     count: history.length,

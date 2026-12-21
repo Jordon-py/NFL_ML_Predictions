@@ -16,7 +16,7 @@ function kickoffTime(game) {
   return Number.isFinite(time) ? time : null;
 }
 
-export default function StatsPage({ authSession, onSignOut }) {
+export default function StatsPage({ authSession, onSignOut, history = [], summary, historyStatus, refreshHistory }) {
   const [request, setRequest] = useState(0);
   const [health, setHealth] = useState(null);
   const [model, setModel] = useState(null);
@@ -40,6 +40,7 @@ export default function StatsPage({ authSession, onSignOut }) {
   }, [request]);
 
   const refresh = () => {
+    refreshHistory?.();
     setHealth(null);
     setModel(null);
     setSchedule({ status: 'loading', games: [] });
@@ -72,6 +73,25 @@ export default function StatsPage({ authSession, onSignOut }) {
           <button type="button" className={styles.action} onClick={refresh}
             disabled={!health && schedule.status === 'loading'}>Refresh overview</button>
         </header>
+        <section className={`${styles.panel} ${styles.personal}`} aria-label="Your season">
+          <h2>Your forecasts</h2>
+          {historyStatus === 'error' ? <p role="alert">History unavailable. Refresh to try again.</p>
+            : !summary || historyStatus === 'loading' ? <p>Loading history…</p> : <>
+              <dl className={styles.totals}>
+                <div><dt>Saved</dt><dd>{summary.total_predictions}</dd></div>
+                <div><dt>Pending</dt><dd>{summary.pending}</dd></div>
+                <div><dt>Win rate</dt><dd>{summary.win_rate == null ? '—' : Math.round(100 * summary.win_rate) + '%'}</dd></div>
+              </dl>
+              <p>{summary.graded ?? 0} graded pregame picks · {summary.ties ?? 0} ties. Ties and replays don’t count toward win rate.</p>
+              {history.length ? <ul className={styles.games}>
+                {history.slice(0,3).map(row => <li key={row.game_id + row.kind}>
+                  <Link to={`/app?season=${row.season}&week=${row.week}`}>{row.away_team} @ {row.home_team} · Week {row.week}</Link>
+                  <span>{row.kind === 'replay' ? 'Replay' : 'Pregame'} · {row.away_score} – {row.home_score}</span>
+                </li>)}
+              </ul> : <p>Generate your first prediction to start tracking results.</p>}
+            </>}
+          <Link to="/history">Review saved predictions →</Link>
+        </section>
         <section className={styles.panel} aria-labelledby="service-status-heading">
           <h2 id="service-status-heading">Forecast service</h2>
           <p role="status">{serviceLabel}</p>
@@ -99,7 +119,7 @@ export default function StatsPage({ authSession, onSignOut }) {
               )}
           <Link to={slate || '/app'}>Open {slate && slate !== '/app' ? `Week ${week}` : 'predictions'}</Link>
         </section>
-        <Link to="/history">Review saved predictions</Link>
+
       </main>
     </>
   );

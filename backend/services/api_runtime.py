@@ -45,15 +45,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from backend.app.core.settings import get_settings
-from backend.prediction_store import (
-    append_prediction_record,
-    build_prediction_user_context,
-    clear_prediction_history,
-    get_prediction_history as load_prediction_history,
-    get_prediction_history_count,
-    get_prediction_history_summary as load_prediction_history_summary,
-)
-from backend.pipeline_models import StoredPredictionRequest
+from backend.accounts import summary as account_summary
 from backend.score_sync import extract_score_entries_from_dataframe
 from backend.services.inference_row import build_model_input_row
 from backend.schemas_pipeline_status import (
@@ -2732,61 +2724,6 @@ def _parse_ts_to_iso(raw: Any) -> Optional[str]:
         return None
 
 
-def _prediction_user_context_from_request(request: Optional[Request]):
-    """Resolve the lightweight user identity used for history isolation.
-
-    The app does not use full auth tokens yet. Instead, the frontend sends a
-    stable `X-User-Id` header, and both SQLite and JSON history stores key off
-    that derived context.
-    """
-    user_id = None
-    if request is not None:
-        user_id = request.headers.get("X-User-Id")
-    return build_prediction_user_context(user_id)
-
-
-def _history_total_for_request(request: Optional[Request]) -> int:
-    try:
-        return int(get_prediction_history_count(_prediction_user_context_from_request(request)))
-    except Exception:
-        logging.exception("[History] Failed to count persistent history; falling back to memory.")
-        return len(state.history)
-
-
-def _history_summary_for_request(request: Optional[Request]) -> Dict[str, Any]:
-    """Return normalized per-user history metrics.
-
-    SQLite is the primary source of truth. If persistent summary lookup fails,
-    the route still responds with a safe fallback shape so status endpoints stay
-    available during degraded boots.
-    """
-    context = _prediction_user_context_from_request(request)
-    try:
-        summary = load_prediction_history_summary(context)
-        if isinstance(summary, dict):
-            return {
-                "total_predictions": int(summary.get("total_predictions") or 0),
-                "resolved_games": int(summary.get("resolved_games") or 0),
-                "win_rate": summary.get("win_rate"),
-                "avg_abs_spread_error": summary.get("avg_abs_spread_error"),
-                "avg_confidence": summary.get("avg_confidence"),
-                "latest_prediction_at": summary.get("latest_prediction_at"),
-                "last_score_sync_at": summary.get("last_score_sync_at"),
-            }
-    except Exception:
-        logging.exception("[History] Failed to summarize persistent history; falling back to memory.")
-
-    return {
-        "total_predictions": len(state.history),
-        "resolved_games": 0,
-        "win_rate": None,
-        "avg_abs_spread_error": None,
-        "avg_confidence": None,
-        "latest_prediction_at": None,
-        "last_score_sync_at": None,
-    }
-
-
 def _prediction_readiness_payload() -> Dict[str, Any]:
     state._refresh_runtime_readiness()
     blockers = list(state.production_blockers)
@@ -2803,30 +2740,6 @@ def _prediction_readiness_payload() -> Dict[str, Any]:
         "loaded_models": sorted(state.models.keys()),
         "warnings": list(state.production_warnings),
     }
-
-
-def _persist_prediction_for_request(
-    request: Optional[Request],
-    payload: PredictRequest,
-    prediction_payload: Dict[str, Any],
-) -> None:
-    if request is None:
-        return
-
-    try:
-        context = _prediction_user_context_from_request(request)
-        append_prediction_record(
-            context,
-            StoredPredictionRequest(
-                home_team=str(payload.home_team).strip(),
-                away_team=str(payload.away_team).strip(),
-                season=int(payload.season),
-                week=int(payload.week),
-            ),
-            prediction_payload,
-        )
-    except Exception as exc:
-        logging.warning("[Predict] Failed to persist prediction history: %s", exc)
 
 
 def _load_json(path: Path) -> Dict[str, Any]:
@@ -3150,7 +3063,7 @@ def _prediction_ai_payload(
         season = None
         week = None
 
-    _ensure_training_metrics_plot()
+    # The plot endpoint generates its image lazily. Forecasts need only the URL.
     return {
         "schema_version": "prediction-ai-v1",
         "purpose": "AI-readable prediction payload for analyst agents and frontend clients.",
@@ -4101,7 +4014,7 @@ def get_status_overview(request: Request) -> StatusOverviewResponse:
     else:
         dataset_stats = {"rows": 0, "path": "none", "hash": None}
 
-    history_summary = _history_summary_for_request(request)
+    history_summary = account_summary([])  # Public service status carries no account data.
 
     return StatusOverviewResponse(
         health=get_health_status(),  # reuse typed health response
@@ -4871,65 +4784,6 @@ def get_team_logo_metadata() -> TeamLogosResponse:
 # -------------------------------------------------------------------
 
 
-def list_prediction_history(
-    request: Request,
-    limit: int = Query(100, ge=1, le=1000)
-) -> List[Dict[str, Any]]:
-    """
-    Return the last N prediction results for the active user context.
-
-    Used by StatsPage/PredictionContext as a history source.
-    """
-    if limit <= 0:
-        return []
-    state.refresh_dataset_if_changed()
-    state.sync_game_scores()
-    try:
-        response = load_prediction_history(
-            _prediction_user_context_from_request(request),
-            limit=limit,
-        )
-        entries = response.entries if hasattr(response, "entries") else []
-        return [
-            entry.model_dump(mode="json") if hasattr(entry, "model_dump") else dict(entry)
-            for entry in entries
-        ]
-    except Exception:
-        logging.exception("[History] Persistent history lookup failed; falling back to memory.")
-        return state.history[-limit:]
-
-
-def get_prediction_history_summary(request: Request) -> Dict[str, Any]:
-    state.refresh_dataset_if_changed()
-    state.sync_game_scores()
-    context = _prediction_user_context_from_request(request)
-    return {
-        **_history_summary_for_request(request),
-        "user_id": context.user_id,
-    }
-
-
-def clear_prediction_history_for_request(request: Request) -> Dict[str, Any]:
-    """Clear persisted prediction history for the active lightweight user context."""
-
-    context = _prediction_user_context_from_request(request)
-    result = clear_prediction_history(context)
-    state.history.clear()
-    return {
-        "status": "cleared",
-        **result,
-        "summary": {
-            "total_predictions": 0,
-            "resolved_games": 0,
-            "win_rate": None,
-            "avg_abs_spread_error": None,
-            "avg_confidence": None,
-            "latest_prediction_at": None,
-            "last_score_sync_at": None,
-        },
-    }
-
-
 # -------------------------------------------------------------------
 # Premium AI Assistant and Commentary (FastAPI Integration)
 # -------------------------------------------------------------------
@@ -4956,10 +4810,6 @@ def get_nfl_agent() -> Any:
                 },
             ) from exc
     return _nfl_agent
-
-
-def _prediction_persistence_enabled(request: Request) -> bool:
-    return not bool(getattr(request.state, "skip_prediction_persist", False))
 
 
 async def _predict_without_persist(payload: PredictRequest, request: Request) -> Dict[str, Any]:
@@ -5223,9 +5073,6 @@ async def predict_game(payload: PredictRequest, request: Request) -> Dict[str, A
     if cached is not None:
         cached = _attach_prediction_access_fields(dict(cached), request)
         state.last_prediction_at = datetime.now(timezone.utc)
-        if _prediction_persistence_enabled(request):
-            _persist_prediction_for_request(request, payload, cached)
-            state._remember_history(cached)
         logging.info(
             "[Predict] Cache hit for %s vs %s (season=%s week=%s)",
             home_team,
@@ -5499,9 +5346,6 @@ async def predict_game(payload: PredictRequest, request: Request) -> Dict[str, A
 
     state.last_prediction_at = generated_at
     state.store_cached_prediction(cache_key, result)
-    if _prediction_persistence_enabled(request):
-        _persist_prediction_for_request(request, payload, result)
-        state._remember_history(result)
 
     logging.info(
         "[Predict] %s vs %s (season=%s week=%s source=%s quality=%.1f hash=%s) -> home=%.1f away=%.1f total=%.1f win_p=%.3f (clf_used=%s)",

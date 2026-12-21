@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import TeamGrid from "../Card/TeamGrid.jsx";
 import NavBar from "../NavBar/NavBar.jsx";
-import { predictGame } from "../../api/client.js";
 import { buildMatchupKey, buildPredictPayload, getGameWeek } from "../../utils/gameUtils.js";
 import { MAX_WEEK, makeSlateLink } from "../../utils/slateLinks.js";
 import "./Dashboard.css";
@@ -38,7 +37,7 @@ export default function Dashboard({
   predictions = {},
   loading = {},
   errors = {},
-  pushHistory,
+  historyStatus,
   refreshHistory,
   health = { status: "unknown", reason: null },
   seasonContext = null,
@@ -64,7 +63,8 @@ export default function Dashboard({
   const safePredictions = predictions && typeof predictions === "object" ? predictions : {};
   const safeLoading = loading && typeof loading === "object" ? loading : {};
   const safeErrors = errors && typeof errors === "object" ? errors : {};
-  const userId = authSession?.userId || null;
+  const request = authSession?.request;
+  const userId = authSession?.userId;
 
   // Browser history can change the active schedule without a button press.
   useEffect(() => {
@@ -124,43 +124,28 @@ export default function Dashboard({
     }
   };
 
-  const onPredict = async (game) => {
+  const onPredict = async (game, batch = false) => {
     const key = buildMatchupKey(game);
     if (!key || safeLoading[key]) return;
-
-    setError?.(key, null);
-    setLoading?.(key, true);
-
+    setLoading(key, true);
+    setError(key, null);
     try {
-      const payload = buildPredictPayload(game);
-      const prediction = await predictGame(payload, userId);
-      const predictionKey = buildMatchupKey(prediction);
-      setPrediction?.(key, prediction);
-      if (predictionKey && predictionKey !== key) {
-        setPrediction?.(predictionKey, prediction);
-      }
-      let refreshedFromServer = false;
-      if (typeof refreshHistory === "function") {
-        try {
-          await refreshHistory();
-          refreshedFromServer = true;
-        } catch (refreshError) {
-          console.warn("History refresh failed after prediction", refreshError);
-        }
-      }
-      if (!refreshedFromServer && typeof pushHistory === "function") {
-        pushHistory(prediction);
+      const prior = safePredictions[key];
+      const prediction = prior?.ticket ? prior :
+        await request("/me/forecast", "POST", buildPredictPayload(game));
+      try {
+        const saved = await request("/me/save", "POST", { ticket: prediction.ticket });
+        setPrediction(key, saved);
+        if (!batch) await refreshHistory();
+      } catch (error) {
+        setPrediction(key, { ...prediction, saveError: error.status === 409 || error.status === 400
+          ? "Save expired. Reset to generate again." : "Not saved" });
       }
     } catch (error) {
-      const detail =
-        error?.body?.detail?.message ||
-        error?.body?.error?.message ||
-        error?.body?.detail ||
-        error?.message ||
-        "Prediction failed";
-      setError?.(key, detail);
+      const detail = error.body?.detail;
+      setError(key, typeof detail === "string" ? detail : detail?.message || "Forecast unavailable. Try again.");
     } finally {
-      setLoading?.(key, false);
+      setLoading(key, false);
     }
   };
 
@@ -185,7 +170,8 @@ export default function Dashboard({
         const key = buildMatchupKey(game);
         return key && !safePredictions[key] && !safeLoading[key];
       });
-      await runWithLimit(targets, 4, onPredict);
+      await runWithLimit(targets, 4, game => onPredict(game, true));
+      await refreshHistory();
     } finally {
       setIsBulkLoading(false);
     }
@@ -300,6 +286,9 @@ export default function Dashboard({
           </div>
         </section>
 
+        {historyStatus === "error" && <section className="dashboard__notice" role="alert">
+          Saved forecasts unavailable. <button className="dashboard__btn" onClick={refreshHistory}>Retry history</button>
+        </section>}
         {scheduleError ? (
           <section className="dashboard__notice dashboard__notice--error" role="alert">
             <p>
