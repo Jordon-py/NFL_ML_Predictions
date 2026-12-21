@@ -12,6 +12,8 @@ on:
       - 'backend/scripts/train_weekly_shadow.py'
       - 'backend/scripts/build_enhanced_dataset.py'
       - 'backend/tests/test_weekly_shadow.py'
+      - 'backend/scripts/*winner*.py'
+      - 'backend/tests/test_fresh_winner_shadow.py'
       - 'requirements.txt'
 
 permissions:
@@ -44,7 +46,7 @@ jobs:
         run: |
           grep -E '^(joblib|numpy|pandas|pytest|scikit-learn|scipy|threadpoolctl)==' requirements.txt > "$RUNNER_TEMP/training-requirements.txt"
           python -m pip install -r "$RUNNER_TEMP/training-requirements.txt"
-          python -m pytest backend/tests/test_weekly_shadow.py -q
+          python -m pytest backend/tests/test_weekly_shadow.py backend/tests/test_fresh_winner_shadow.py -q
 
       - name: Refresh pregame data and fit candidate
         run: |
@@ -57,7 +59,24 @@ jobs:
             --output "$RUNNER_TEMP/nfl-weekly-candidate"
           git diff --exit-code -- backend/models
 
+      - name: Capture fresh winner-only shadow
+        run: |
+          set -euo pipefail
+          if [ "$(wc -l < "$RUNNER_TEMP/nfl-weekly-candidate/pregame_shadow.csv")" -le 1 ]; then
+            echo "No games in the next seven days; no winner-only lock."
+            exit 0
+          fi
+          python -m backend.scripts.build_fresh_winner_feed \
+            --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
+            --cache "$RUNNER_TEMP/nfl-source" --output "$RUNNER_TEMP/nfl-weekly-candidate/winner_feed.json"
+          python -m backend.scripts.capture_winner_shadow \
+            --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
+            --feed "$RUNNER_TEMP/nfl-weekly-candidate/winner_feed.json" \
+            --output "$RUNNER_TEMP/nfl-weekly-candidate/winner_shadow_lock.json"
+          git diff --exit-code -- backend/models
+
       - name: Save offline candidate, report and prospective forecasts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: nfl-weekly-shadow-${{ github.run_id }}-${{ github.run_attempt }}
