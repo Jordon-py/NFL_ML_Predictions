@@ -11,8 +11,6 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
   const [email, setEmail] = useState(authSession.user?.email || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [pendingEmail, setPendingEmail] = useState('');
-  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
   function handleSubmit(event) {
@@ -30,12 +28,9 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
     if (busy) return;
     setBusy(true); setError('');
     try {
-      const result = pendingEmail
-        ? await authSession.verifyCode(pendingEmail, code)
-        : await authSession.requestCode(email);
+      const result = await authSession.signIn();
       if (!result.ok) { setError(result.message); return; }
-      if (pendingEmail) navigate(destination, { replace: true });
-      else setPendingEmail(email.trim().toLowerCase());
+      navigate(destination, { replace: true });
     } finally { setBusy(false); }
   }
 
@@ -76,23 +71,12 @@ export default function LandingPage({ authSession, onSignIn, onSignOut }) {
             <p role="status">Checking your session…</p>
           ) : authSession.verified ? (
             <>
-              <h2 id="access-title">{pendingEmail ? 'Check your email' : 'Sign in to your profile'}</h2>
+              <h2 id="access-title">Sign in to your profile</h2>
               {!authSession.configured ? <p role="status">Verified accounts are not configured for this preview.</p> : (
                 <form onSubmit={submitVerified}>
-                  {!pendingEmail ? <label>Email
-                    <input required type="email" value={email} autoComplete="email" onChange={(event) => setEmail(event.target.value)} />
-                  </label> : <>
-                    <p>Enter the sign-in code sent to {pendingEmail}.</p>
-                    <label>Verification code
-                      <input required value={code} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,8}"
-                        onChange={(event) => setCode(event.target.value)} />
-                    </label>
-                  </>}
+                  <p>Use your Google account to access your private profile and saved forecasts.</p>
                   {error && <p role="alert">{error}</p>}
-                  <button type="submit" disabled={busy}>{busy ? 'Please wait…' : pendingEmail ? 'Verify and continue' : 'Email a sign-in code'}</button>
-                  {pendingEmail && <button type="button" className="landing-signout" disabled={busy} onClick={() => {
-                    setPendingEmail(''); setCode(''); setError('');
-                  }}>Use a different email or request a new code</button>}
+                  <button type="submit" disabled={busy}>{busy ? 'Waiting for Google…' : 'Continue with Google'}</button>
                 </form>
               )}
             </>

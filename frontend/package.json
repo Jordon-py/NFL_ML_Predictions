@@ -17,13 +17,14 @@
   },
   "dependencies": {
     "@material/web": "^2.4.0",
-    "@supabase/supabase-js": "2.120.1",
+    "firebase": "13.5.1",
     "papaparse": "^5.5.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.9.5"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@testing-library/jest-dom": "^5.16.5",
     "@testing-library/react": "^14.0.0",
     "@testing-library/user-event": "^14.4.3",

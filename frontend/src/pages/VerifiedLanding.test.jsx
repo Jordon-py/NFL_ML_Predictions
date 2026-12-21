@@ -9,15 +9,11 @@ it('does not present the legacy local form when verified mode is unconfigured', 
   expect(screen.queryByText('Local passphrase')).toBeNull();
 });
 
-it('binds code verification to the submitted email and rejects a failed code', async () => {
-  const requestCode=vi.fn().mockResolvedValue({ok:true});
-  const verifyCode=vi.fn().mockResolvedValue({ok:false,message:'Code expired'});
-  render(<MemoryRouter><LandingPage authSession={{verified:true,configured:true,requestCode,verifyCode}} /></MemoryRouter>);
-  fireEvent.change(screen.getByLabelText('Email'),{target:{value:'first@example.com'}});
-  fireEvent.click(screen.getByRole('button',{name:'Email a sign-in code'}));
-  await screen.findByText(/sent to first@example.com/);
-  fireEvent.change(screen.getByLabelText('Verification code'),{target:{value:'123456'}});
-  fireEvent.click(screen.getByRole('button',{name:'Verify and continue'}));
-  await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('Code expired'));
-  expect(verifyCode).toHaveBeenCalledWith('first@example.com','123456');
+it('reports Google sign-in errors without showing the legacy form', async () => {
+  const signIn = vi.fn().mockResolvedValue({ ok: false, message: 'Allow pop-ups and try again.' });
+  render(<MemoryRouter><LandingPage authSession={{ verified: true, configured: true, signIn }} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Allow pop-ups and try again.'));
+  expect(signIn).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Local passphrase')).toBeNull();
 });

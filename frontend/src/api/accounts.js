@@ -1,19 +1,49 @@
-import { createClient } from '@supabase/supabase-js';
-
 export const verifiedProfiles = import.meta.env.VITE_VERIFIED_PROFILES === 'true';
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const accounts = verifiedProfiles && url && key
-  ? createClient(url, key, { auth: { flowType: 'pkce', storageKey: 'nfl-predict-verified-session' } })
-  : null;
+const config = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+const ready = verifiedProfiles && Object.values(config).every(Boolean);
+let loading;
+function runtime() {
+  loading ??= Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')])
+    .then(([appSdk, authSdk, store]) => {
+      const app = appSdk.initializeApp(config);
+      return { auth: authSdk.getAuth(app), authSdk, db: store.getFirestore(app), store };
+    });
+  return loading;
+}
+
+export const accounts = ready ? {
+  subscribe(listener) {
+    let closed = false;
+    let unsubscribe;
+    runtime().then(({ auth, authSdk }) => {
+      if (!closed) unsubscribe = authSdk.onAuthStateChanged(auth, listener, () => listener(null));
+    }).catch(() => { if (!closed) listener(null); });
+    return () => { closed = true; unsubscribe?.(); };
+  },
+  async signIn() {
+    const { auth, authSdk } = await runtime();
+    return authSdk.signInWithPopup(auth, new authSdk.GoogleAuthProvider());
+  },
+  async signOut() {
+    const { auth, authSdk } = await runtime();
+    return authSdk.signOut(auth);
+  },
+} : null;
+
+const profileDoc = ({ db, store }, id) => store.doc(db, 'nflProfiles', id);
+const forecasts = (ctx, id) => ctx.store.collection(profileDoc(ctx, id), 'forecasts');
 
 export const teams = 'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS'.split(' ');
 
 export async function readProfile(userId) {
-  const { data, error } = await accounts.from('nfl_profiles')
-    .select('display_name,favorite_team').eq('user_id', userId).maybeSingle();
-  if (error) throw error;
-  return data;
+  const ctx = await runtime();
+  const snapshot = await ctx.store.getDocFromServer(profileDoc(ctx, userId));
+  return snapshot.exists() ? snapshot.data() : null;
 }
 
 export async function saveProfile(userId, name, team) {
@@ -21,11 +51,13 @@ export async function saveProfile(userId, name, team) {
   if (!display_name || [...display_name].length > 50 || (team && !teams.includes(team))) {
     throw new Error('Enter a name of 1–50 characters and select an NFL team, or no team.');
   }
-  const { data, error } = await accounts.from('nfl_profiles').upsert(
-    { user_id: userId, display_name, favorite_team: team || null }, { onConflict: 'user_id' },
-  ).select('display_name,favorite_team').single();
-  if (error) throw new Error('Could not save your profile. Please retry.');
-  return data;
+  const profile = { display_name, favorite_team: team || null };
+  try {
+    const ctx = await runtime();
+    await ctx.store.setDoc(profileDoc(ctx, userId), profile);
+  }
+  catch { throw new Error('Could not save your profile. Please retry.'); }
+  return profile;
 }
 
 // Only public forecast facts enter personal storage. Never store backend metadata, Auth tokens, or model traces.
@@ -35,7 +67,7 @@ const PREDICTION_KEYS = [
 ];
 export function privateRecord(userId, prediction, game) {
   const x = Object.fromEntries(PREDICTION_KEYS.filter((k) => prediction[k] != null).map((k) => [k,prediction[k]]));
-  if (!x.game_id || !x.home_team || !x.away_team || !Number.isFinite(x.home_score) || !Number.isFinite(x.away_score)) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(x.game_id || '') || !x.home_team || !x.away_team || !Number.isFinite(x.home_score) || !Number.isFinite(x.away_score)) {
     throw new Error('Cannot save an incomplete forecast.');
   }
   const kickoff = Date.parse(game?.kickoff);
@@ -47,21 +79,39 @@ export function privateRecord(userId, prediction, game) {
 export async function savePrivateForecast(userId, prediction, game) {
   // Keep the first saved forecast; a late replay must not overwrite a saved pregame pick.
   const row = privateRecord(userId, prediction, game);
-  const { error } = await accounts.from('nfl_saved_forecasts')
-    .upsert(row, { onConflict: 'user_id,game_id', ignoreDuplicates: true });
-  if (error) throw new Error('Forecast generated, but it could not be saved to your profile.');
+  try {
+    const ctx = await runtime();
+    const { doc, runTransaction, serverTimestamp } = ctx.store;
+    const entry = doc(forecasts(ctx, userId), row.game_id);
+    await runTransaction(ctx.db, async (tx) => {
+      if (!(await tx.get(entry)).exists()) {
+        tx.set(entry, { prediction: row.prediction, saved_at: serverTimestamp() });
+      }
+    });
+  } catch { throw new Error('Forecast generated, but it could not be saved to your profile.'); }
 }
 
 export async function readPrivateForecasts(userId, limit) {
-  const { data, count, error } = await accounts.from('nfl_saved_forecasts')
-    .select('prediction,saved_at', { count: 'exact' }).eq('user_id', userId)
-    .order('saved_at', { ascending: false }).order('game_id').limit(limit);
-  if (error) throw error;
-  const entries = (data || []).map((row) => ({ ...row.prediction, ts: row.saved_at }));
-  return { entries, summary: { total_predictions: count ?? entries.length, latest_prediction_at: entries[0]?.ts ?? null } };
+  const ctx = await runtime();
+  const { getDocsFromServer, getCountFromServer, query, orderBy, limit: queryLimit } = ctx.store;
+  const rows = forecasts(ctx, userId);
+  const [page, count] = await Promise.all([
+    getDocsFromServer(query(rows, orderBy('saved_at', 'desc'), queryLimit(limit))),
+    getCountFromServer(rows),
+  ]);
+  const entries = page.docs.map((row) => {
+    const { prediction, saved_at } = row.data();
+    return { ...prediction, ts: saved_at?.toDate().toISOString() ?? null };
+  });
+  return { entries, summary: { total_predictions: count.data().count, latest_prediction_at: entries[0]?.ts ?? null } };
 }
 
 export async function clearPrivateForecasts(userId) {
-  const { error } = await accounts.from('nfl_saved_forecasts').delete().eq('user_id', userId);
-  if (error) throw error;
+  const ctx = await runtime();
+  const { getDocsFromServer, deleteDoc } = ctx.store;
+  const snapshot = await getDocsFromServer(forecasts(ctx, userId));
+  // Bound concurrent writes, and wait for each batch before starting the next.
+  for (let start = 0; start < snapshot.size; start += 20) {
+    await Promise.all(snapshot.docs.slice(start, start + 20).map((row) => deleteDoc(row.ref)));
+  }
 }

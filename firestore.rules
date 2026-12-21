@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function validProfile(data) {
+      return data.keys().hasOnly(['display_name', 'favorite_team'])
+        && data.display_name is string
+        && data.display_name.size() >= 1 && data.display_name.size() <= 50
+        && (data.favorite_team == null || data.favorite_team in [
+          'ARI','ATL','BAL','BUF','CAR','CHI','CIN','CLE','DAL','DEN','DET','GB','HOU','IND','JAX','KC',
+          'LAC','LAR','LV','MIA','MIN','NE','NO','NYG','NYJ','PHI','PIT','SEA','SF','TB','TEN','WAS'
+        ]);
+    }
+
+    function validPrediction(data, id) {
+      let p = data.prediction;
+      return data.keys().hasOnly(['prediction', 'saved_at'])
+        && data.saved_at == request.time
+        && p is map && p.keys().hasOnly([
+          'game_id','season','week','home_team','away_team','home_name','away_name','home_score',
+          'away_score','home_win_probability','away_win_probability','predicted_winner','point_diff',
+          'prediction_source','generated_at','timing'
+        ])
+        && p.game_id == id && id.matches('^[A-Za-z0-9_-]{1,80}$')
+        && p.home_team is string && p.home_team.size() <= 8
+        && p.away_team is string && p.away_team.size() <= 8
+        && p.home_score is number && p.home_score >= 0 && p.home_score <= 150
+        && p.away_score is number && p.away_score >= 0 && p.away_score <= 150
+        && p.get('home_name', '') is string && p.get('home_name', '').size() <= 80
+        && p.get('away_name', '') is string && p.get('away_name', '').size() <= 80
+        && p.get('season', 0) is int && p.get('week', 0) is int
+        && p.get('predicted_winner', '') is string && p.get('predicted_winner', '').size() <= 80
+        && p.get('point_diff', 0) is number
+        && p.get('home_win_probability', 0) is number
+        && p.get('away_win_probability', 0) is number
+        && p.get('generated_at', '') is string && p.get('generated_at', '').size() <= 80
+        && p.get('prediction_source', '') is string && p.get('prediction_source', '').size() <= 80
+        && p.timing in ['pregame', 'replay', 'unknown'];
+    }
+
+    match /nflProfiles/{uid} {
+      allow get: if owner(uid);
+      allow create, update: if owner(uid) && validProfile(request.resource.data);
+      match /forecasts/{gameId} {
+        allow read, delete: if owner(uid);
+        allow create: if owner(uid) && validPrediction(request.resource.data, gameId);
+      }
+    }
+  }
+}

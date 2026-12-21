@@ -1,22 +1,22 @@
-# Verified NFL Predict profiles
+# Verified NFL Predict profiles (Firebase preview)
 
-The live app previously accepted a local passphrase without checking identity. This branch stages a managed, passwordless account flow using Supabase Auth and private PostgreSQL records. It does not migrate old unverified history or change the prediction engine.
+This branch replaces the unactivated Supabase preview with Firebase Authentication (Google sign-in) and Cloud Firestore. No Supabase account, database migration, or custom email sender is needed. The app does not collect a Google password. Each verified account owns a display name, favorite team, and saved forecasts under its Firebase UID. Old local accounts and unverified history are not transferred. The numerical models are unchanged.
 
-## Preview setup and rollout gate
+## Isolated hosted preview
 
-1. Create or select a **preview Supabase project**. Apply `supabase/migrations/202612210001_private_profiles.sql` to that project's database. The migration uses database row-level security based on `auth.uid()`, has no service-role key on the client, and provides no public read grants.
-2. Enable email signup/sign-in. In Auth email templates, include the OTP `{{ .Token }}` for the passwordless sign-in template. Configure a sender for test users, allowed URLs, OTP expiry and abuse limits. Never share mailbox codes in team chat.
-3. Set three **preview** Vite variables: `VITE_VERIFIED_PROFILES=true`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`. Only the browser publishable key goes in Vite; do not use the Supabase service-role or secret key.
-4. Point that preview's `VITE_API_BASE_URL` to a staging API running this branch and allow the preview origin. `POST /forecast` uses the existing numerical engine but **does not write prediction history**. The frontend sends only matchup fields to this endpoint, not Supabase identity or email. Postgres stores only selected forecast fields. Each account keeps the first saved forecast per matchup, which protects earlier records from later replays.
-5. Verify email delivery, expiration, login and sign-out on two devices, profile edits and restored predictions, and test failures. The frontend policy tests and embedded-PostgreSQL tests are not proof of real email delivery. In verified mode, final-score reconciliation is not yet connected to the new store. Do not enable a production migration until account setup and its effect on old history and score reconciliation have been reviewed.
-6. Only during a coordinated release, consider API setting `VERIFIED_PROFILES_ONLY=true` to retire the old self-declared history routes. This setting does **not** delete legacy records. Never roll old unverified history into the new account automatically.
+1. In Firebase Console, create a new **NFL Predict Profiles Test** project and register a web app. Use the Spark plan for the preview; Analytics is not required. Enable Google under Authentication > Sign-in method and add the stable preview hostname under Authorized domains. Do not add the production hostname yet.
+2. Create Cloud Firestore in Native mode, with locked-down initial rules. Publish the repository's `firestore.rules` only in the test project. The default is deny; profile and forecast access requires the matching UID, Google provider, and a verified email. No service-account credentials go in the frontend.
+3. Set `VITE_VERIFIED_PROFILES=true`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` for the preview branch only. Use the Firebase **Web app config**, not private keys. Sign-in uses the standard Google popup; test in Safari and Chrome, and instruct users with disabled popups to allow them or use their ordinary browser.
+4. Set the preview's `VITE_API_BASE_URL` to a staged instance running this branch with a CORS allowlist for the preview host. It must implement `POST /forecast`, which scores without writing legacy history. The prediction backend receives matchup fields, not Firebase credentials or email. Existing production model weights remain in use; no training changes.
+5. On the preview, sign in using two real test accounts, verify distinct profiles and saved history after sign-out and across devices, and check browser popup handling and backend availability. Saved predictions are first-write-only until the owner clears history. They are a personal record, not a tamper-evident leaderboard. Verify final-score reconciliation separately; it is not yet connected to private history.
+6. Leave both production deployments unchanged until authorized and tested. In a coordinated rollout, the existing API flag `VERIFIED_PROFILES_ONLY=true` can retire the old self-declared history routes without deleting records. Rollback means restoring the prior frontend deployment and API release/settings; retain Firebase data.
 
-When the feature flag is disabled the UI stays in the transparently labeled local mode. If it is enabled without credentials the account entry point shows an unavailable state; it does not silently downgrade to local sign-in. Rollback: restore the previous Vercel deployment and API release/config. Retain the new PostgreSQL data.
+Without the feature flag the existing, clearly labeled device-only mode remains. With the flag but missing any Firebase configuration the app fails closed to a not-configured preview message.
 
-## Test commands
+## Tests
 
 - Frontend: `cd frontend && npm ci && npm test -- --run && npm run build`
+- Rules: with Java and the Firebase CLI available, run from the root: `firebase emulators:exec --project demo-nfl-profiles --only firestore "node frontend/testFirestoreProfiles.mjs"`
 - Backend: `python -m pytest -q backend/tests/test_verified_forecast_route.py`
-- Database isolation: install `@electric-sql/pglite` in a throwaway node environment, set `PGLITE_ENTRY` to its `dist/index.js`, and run `node scripts/test_profile_policies.mjs`. Anonymous access, two owners, attempted cross-owner reads/writes and duplicate saves are checked. Use a real Supabase staging environment to validate the complete auth flow before activation.
 
-References: [Supabase passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless), [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
+References: [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin), [Firestore rules testing](https://firebase.google.com/docs/firestore/security/test-rules-emulator).

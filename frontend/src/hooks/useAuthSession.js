@@ -7,14 +7,13 @@ function useVerifiedSession() {
   const [profile, setProfile] = useState(null);
   const [profileStatus, setProfileStatus] = useState('idle');
   const [authLoading, setAuthLoading] = useState(Boolean(accounts));
-  const userId = user?.id || null;
+  const userId = user?.uid || null;
   useEffect(() => {
     if (!accounts) return;
-    const { data: { subscription } } = accounts.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user?.email_confirmed_at ? session.user : null);
+    return accounts.subscribe((currentUser) => {
+      setUser(currentUser?.emailVerified ? currentUser : null);
       setAuthLoading(false);
     });
-    return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
     let active = true;
@@ -29,25 +28,28 @@ function useVerifiedSession() {
     }).catch(() => { if (active) setProfileStatus('error'); });
     return () => { active = false; };
   }, [userId]);
-  const requestCode = useCallback(async (email) => {
+  const signIn = useCallback(async () => {
     if (!accounts) return { ok: false, message: 'Verified accounts are not configured for this deployment.' };
     try {
-      const { error } = await accounts.auth.signInWithOtp({ email: email.trim().toLowerCase() });
-      return error ? { ok: false, message: 'Could not send a code. Wait briefly and try again.' } : { ok: true };
-    } catch { return { ok: false, message: 'Could not reach the sign-in service. Try again.' }; }
-  }, []);
-  const verifyCode = useCallback(async (email, token) => {
-    try {
-      const { data, error } = await accounts.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
-      if (error || !data.user?.email_confirmed_at) return { ok: false, message: 'That code is invalid or expired.' };
-      setUser(data.user);
+      const { user: currentUser } = await accounts.signIn();
+      if (!currentUser.emailVerified) {
+        await accounts.signOut();
+        return { ok: false, message: 'Use a Google account with a verified email.' };
+      }
+      setUser(currentUser);
       return { ok: true };
-    } catch { return { ok: false, message: 'Could not verify the code. Try again.' }; }
+    } catch (error) {
+      const message = error.code === 'auth/popup-blocked'
+        ? 'Allow pop-ups for this site and try again in your browser.'
+        : error.code === 'auth/popup-closed-by-user'
+          ? 'The sign-in window was closed. Try again when you’re ready.'
+          : 'Could not sign in with Google. Please retry.';
+      return { ok: false, message };
+    }
   }, []);
   const signOut = useCallback(async () => {
     try {
-      const { error } = await accounts.auth.signOut({ scope: 'local' });
-      if (error) return { ok: false };
+      await accounts.signOut();
       setUser(null); setProfile(null);
       return { ok: true };
     } catch { return { ok: false }; }
@@ -61,7 +63,7 @@ function useVerifiedSession() {
   return {
     verified: true, configured: Boolean(accounts), authLoading, userId, profileStatus, profile,
     user: user ? { email: user.email, name: profile?.display_name || 'Analyst' } : null,
-    isAuthenticated: Boolean(userId), requestCode, verifyCode, signOut, updateProfile,
+    isAuthenticated: Boolean(userId), signIn, signOut, updateProfile,
   };
 }
 
