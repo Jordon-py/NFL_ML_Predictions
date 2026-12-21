@@ -3,6 +3,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Card from './Card.jsx';
+import Star from './Star.jsx';
+import { useGameStars } from '../../hooks/useGameStars';
 import {
   buildMatchupKey,
   getGameWeek,
@@ -69,6 +71,7 @@ function getGameStatus(game, predictions, loading, errors) {
  * TeamGrid component
  *
  * @param {Object} [props]
+ * @param {string} [props.profileId]
  * @param {number} [props.week]
  * @param {Array<any>} [props.games]
  * @param {boolean} [props.isLoading]
@@ -81,6 +84,7 @@ function getGameStatus(game, predictions, loading, errors) {
  * @param {boolean} [props.isBulkLoading]
  */
 export default function TeamGrid({
+  profileId,
   week,
   games = [],
   isLoading = false,
@@ -97,6 +101,9 @@ export default function TeamGrid({
   const [kickoffFilter, setKickoffFilter] = useState('all');
   const [order, setOrder] = useState('schedule');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const stars = useGameStars(profileId);
+  const [starredOnly, setStarredOnly] = useState(false);
+  const starFilter = useRef(null);
   const filtersId = useId();
   const filtersButton = useRef(null);
   const search = useRef(null);
@@ -104,12 +111,15 @@ export default function TeamGrid({
   const now = useKickoffClock(safeGames);
   const rows = safeGames.map((game) => ({
     game,
+    starred: stars.games.has(buildMatchupKey(game)),
     status: getGameStatus(game, predictions, loading, errors),
     kickoff: kickoffStatus(game.kickoff, now),
   }));
   const predictedCount = rows.filter((row) => row.status === 'predicted').length;
   const runningCount = rows.filter((row) => row.status === 'loading').length;
-  const visible = rows.filter(({ game, status, kickoff }) =>
+  const starCount = rows.filter((row) => row.starred).length;
+  const visible = rows.filter(({ game, status, kickoff, starred }) =>
+    (!starredOnly || starred) &&
     (kickoffFilter === 'all' || kickoffFilter === kickoff) &&
     (statusFilter === 'all' || statusFilter === status) &&
     gameMatchesSearch(game, searchQuery)
@@ -129,6 +139,7 @@ export default function TeamGrid({
     status === 'error' && !predictions?.[buildMatchupKey(game)]
   ).map(({ game }) => game);
   const activeFilters = [
+    starredOnly && 'Starred on this browser',
     statusFilter !== 'all' && STATUS_FILTERS.find(({ value }) => value === statusFilter)?.label,
     kickoffFilter !== 'all' && { upcoming: 'Upcoming', past: 'Kickoff passed', unknown: 'Time TBD' }[kickoffFilter],
   ].filter(Boolean);
@@ -138,6 +149,7 @@ export default function TeamGrid({
     setSearchQuery('');
     setStatusFilter('all');
     setKickoffFilter('all');
+    setStarredOnly(false);
     setOrder('schedule');
     search.current?.focus();
   };
@@ -231,11 +243,20 @@ export default function TeamGrid({
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setSearchQuery('');
               }}
-              placeholder="Team or stadium"
+              placeholder="Search"
               aria-label="Search games by team or stadium"
             />
           </label>
 
+          {profileId && (
+            <button type="button" className="team-grid__btn team-grid__btn--ghost team-grid__stars"
+              ref={starFilter} aria-pressed={starredOnly}
+              aria-label={`Starred games, ${starCount} this week`}
+              title="Starred games for this profile on this browser"
+              onClick={() => setStarredOnly(!starredOnly)}>
+              <Star filled={starCount > 0} /><span>Starred</span>{starCount}
+            </button>
+          )}
           <button type="button" className="team-grid__btn team-grid__btn--ghost"
             ref={filtersButton} aria-controls={filtersId} aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -294,12 +315,20 @@ export default function TeamGrid({
         </div>
       </div>
 
+      {stars.error && <p role="alert" className="team-grid__warning">{stars.error}</p>}
       {filteredGames.length === 0 ? (
         <div className="team-grid__empty team-grid__empty--filtered" role="status">
-          <strong>No games match these filters.</strong>
-          <p className="team-grid__empty-text">
-            Choose Clear filters to see all games this week.
-          </p>
+          {starredOnly && starCount === 0 ? (
+            <>
+              <strong>No starred games this week.</strong>
+              <p className="team-grid__empty-text">Clear filters and tap the star next to a kickoff to add a game here.</p>
+            </>
+          ) : (
+            <>
+              <strong>No games match these filters.</strong>
+              <p className="team-grid__empty-text">Choose Clear filters to see all games this week.</p>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -316,6 +345,11 @@ export default function TeamGrid({
             <Card
               key={key}
               matchup={matchup}
+              starred={stars.games.has(key)}
+              onStar={stars.canStar(key) ? () => {
+                // Keep a usable focus target when removing a card from a filtered view.
+                if (stars.toggle(key) && starredOnly) starFilter.current?.focus();
+              } : undefined}
               now={now}
               prediction={prediction}
               loading={isGameLoading}

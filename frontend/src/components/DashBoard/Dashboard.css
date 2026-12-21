@@ -11,7 +11,7 @@
   padding: clamp(1rem, 2vw, 1.5rem);
   border-radius: 18px;
   background: linear-gradient(120deg, #0b2039, #050d1a 70%);
-  border: 1px solid #274565;
+  border: 1px solid var(--rule);
   box-shadow: 0 16px 36px #0004;
 }
 
@@ -19,6 +19,10 @@
 .dashboard__hero * { box-sizing: border-box; }
 
 .dashboard__hero {
+  background:
+    linear-gradient(92deg, #071621 2%, #07161ed9 26%, #07162165 48%, #091723f5 75%),
+    linear-gradient(0deg, #030e1ae3, #042a3340),
+    url('/nfl_pic.webp') center 43% / cover;
   display: flex;
   flex-wrap: wrap;
   gap: .7rem;
@@ -50,7 +54,7 @@
 .dashboard__hero p, .dashboard__notice p { margin: 0; }
 
 .dashboard__kicker {
-  color: #9ed7fa;
+  color: #b2f7e7;
   font-size: .75rem;
   font-weight: 700;
   letter-spacing: .09em;
@@ -59,9 +63,9 @@
 
 .dashboard__title {
   margin: 0;
-  font-size: clamp(1.32rem, 2.3vw, 2rem);
-  line-height: 1.2;
-  letter-spacing: .01em;
+  font: 400 clamp(1.9rem, 3vw, 2.45rem)/1.26 var(--font-score);
+  text-transform: uppercase;
+  letter-spacing: .018em;
   color: white;
 }
 
@@ -122,11 +126,11 @@
 
 .dashboard__controlGroup .dashboard__btn {
   color: #04152c;
-  background: #92dcff;
+  background: var(--mint);
   border-color: transparent;
 }
 
-.dashboard__btn--ghost { background: #0f2137; }
+.dashboard__btn--ghost { background: #0e2030ed; border-color: #41586c; }
 .dashboard__btn:hover:not(:disabled) { border-color: #aeebff; filter: brightness(1.14); }
 .dashboard__btn:disabled { opacity: .55; cursor: not-allowed; }
 .dashboard__hero :focus-visible,
@@ -162,7 +166,9 @@
 @media (max-width: 560px) {
   .dashboard { width: calc(100% - 1rem); padding-top: .65rem; }
   .dashboard__hero { padding: .85rem; gap: .55rem .35rem; margin-bottom: .7rem; }
-  .dashboard__title { font-size: clamp(1.08rem, 5.3vw, 1.35rem); }
+  .dashboard__title { font-size: clamp(1.23rem, 6.45vw, 1.82rem); }
+  .dashboard__kicker { font-size: .68rem; }
+  .dashboard__hero { background-position: center, center, center 42%; }
   .dashboard__subtitle { font-size: .85rem; margin-top: .2rem; }
   .dashboard__weekNav { gap: .35rem; }
   .dashboard__tools .dashboard__btn { padding-inline: .42rem; font-size: .81rem; }

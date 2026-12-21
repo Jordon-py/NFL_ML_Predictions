@@ -5,11 +5,9 @@
    Load order: 1 of 2 (load this BEFORE theme-grid.css)
    ========================================================================== */
 
-/* --- Google Fonts (creative, modern, professional) --- */
-/* Body: Inter (clean UI sans) */
-/* Headings/Display: Playfair Display (elegant serif for contrast) */
-/* Tech accent already used: Orbitron (scoreboards/labels) */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Orbitron:wght@600;800&display=swap");
+/* Self-host typography so sign-in doesn't depend on a font service. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/anton/latin-400.css";
 
 /* --- Design Tokens ------------------------------------------------------- */
 :root {
@@ -48,9 +46,17 @@
   --a-iter: 1;
 
   /* Typography system */
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
-  --font-tech: "Orbitron", system-ui, sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-tech: var(--font-sans);
+  --font-score: "Anton", Impact, "Arial Narrow", var(--font-sans);
+  --field: #080f17;
+  --panel: #101d2a;
+  --rule: #293b4d;
+  --mint: #5df7cd;
+  --mist: #b3c5d6;
+  --ink: #f6faff;
+  --focus: #ffdd89;
   --lch-primary: lch(70% 52 265);
   --lch-secondary: lch(82% 38 240);
   --lch-accent: lch(58% 68 320);
@@ -81,15 +87,9 @@ body {
   line-height: 1.65;
 
   color: var(--c-text-on-dark);
-  background-color: lch(0% 0 0 / 0.689);
-
-  /* Background image + subtle parallax */
-  background-image: url('/nfl_pic.webp');
-  background-repeat: no-repeat;
-  background-position: center center;
-  background-size: cover;
-  background-attachment: fixed;
-
+  background:
+    radial-gradient(ellipse 85% 38rem at 30% 0, #102b32a8, transparent),
+    var(--field);
   text-rendering: geometricPrecision;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -100,13 +100,19 @@ body {
   overflow-x: hidden;
 }
 
-@media (max-width: 400px) {
-  body {
-    background-attachment: fixed;
-  }
-
+.predict-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .58rem;
+  white-space: nowrap;
+  font: 400 1.46rem/1 var(--font-score);
+  color: var(--ink);
+  letter-spacing: .018em;
+  text-transform: uppercase;
 }
-
+.predict-brand img { width: 1.65em; height: auto; }
+.predict-brand strong { color: var(--mint); font-weight: inherit; }
+.predict-brand > span { transform: skew(-6deg); }
 
 h1,
 h2,
@@ -447,4 +453,21 @@ Float Animation — Production
     --lch-text: lch(2.62% 5.7 257.73);
     --lch-muted: lch(38.05% 5.79 247.33 / 0.604);
   }
+}
+
+.landing-kicker, .dashboard__kicker {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  font: 750 .75rem/1.4 var(--font-sans);
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: #c3fced;
+}
+.landing-kicker::before, .dashboard__kicker::before {
+  content: "";
+  width: 1.35rem;
+  height: .86rem;
+  transform: skewX(-24deg);
+  background: repeating-linear-gradient(to right, var(--mint) 0 4px, transparent 4px 8px);
 }

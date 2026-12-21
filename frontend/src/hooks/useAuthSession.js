@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { forgetGameStars } from './useGameStars';
 import { MAX_HISTORY_ENTRIES, PREDICTION_HISTORY_KEY } from '../utils/predictionContextUtils';
 import {
   ACTIVE_PROFILE, OLD_SESSION, PROFILE_PREFIX, createProfile, readDirectory, readProfile,
@@ -117,6 +118,7 @@ export function useAuthSession() {
   function removeProfile() {
     if (!user) return { ok: false, message: 'Choose a profile to remove.' };
     try {
+      forgetGameStars(user.id);
       localStorage.removeItem(PROFILE_PREFIX + user.id);
       signOut();
       refresh();

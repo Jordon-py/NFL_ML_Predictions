@@ -29,6 +29,8 @@ const games = [
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe("TeamGrid slate filters", () => {
@@ -257,5 +259,71 @@ it("preserves a zero score and distinguishes missing forecast data from zero", (
   const board = within(screen.getByRole("table", { name: "Forecast" }));
   expect(board.getByRole("row", { name: /KC.*0% —/ })).toBeTruthy();
   expect(board.getByRole("row", { name: /BUF.*— 0/ })).toBeTruthy();
-  expect(screen.queryByText("Projected total")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Projected score margin and total" })).toBeNull();
+});
+
+describe("Starred matchups", () => {
+  const button = (name) => screen.getByRole("button", { name });
+
+  it("limits bulk actions to starred games and restores focus when the last one leaves", () => {
+    const onPredictAll = vi.fn();
+    render(<TeamGrid profileId="first" games={games} onPredictAll={onPredictAll} />);
+    fireEvent.click(button("Star KC at BUF"));
+    fireEvent.click(button("Starred games, 1 this week"));
+    expect(screen.queryByText("Philadelphia Eagles")).toBeNull();
+    fireEvent.click(button("Predict visible"));
+    expect(onPredictAll.mock.lastCall[0].map((game) => game.away_team)).toEqual(["KC"]);
+    fireEvent.click(button("Star KC at BUF"));
+    expect(screen.getByText("No starred games this week.")).toBeTruthy();
+    expect(document.activeElement).toBe(button("Starred games, 0 this week"));
+    expect(button("Predict visible").disabled).toBe(true);
+    fireEvent.click(button("Clear filters"));
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+  });
+
+  it("restores stars by profile, season and week without storing the forecast", () => {
+    const grid = (owner, schedule) => <TeamGrid key={owner} profileId={owner} games={schedule} />;
+    const { rerender } = render(grid("first", games));
+    fireEvent.click(button("Star DAL at PHI"));
+    expect(JSON.parse(localStorage.getItem(localStorage.key(0)))).toEqual(["2025-1-PHI-DAL"]);
+    rerender(grid("neon:second", games));
+    expect(button("Star DAL at PHI").getAttribute("aria-pressed")).toBe("false");
+    for (const changes of [{ week: 2 }, { season: 2026 }]) {
+      rerender(grid("first", [{ ...games[1], ...changes }]));
+      expect(button("Starred games, 0 this week")).toBeTruthy();
+    }
+    rerender(grid("first", games));
+    expect(button("Star DAL at PHI").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("does not confirm a failed storage write and allows retry", () => {
+    render(<TeamGrid profileId="first" games={games} />);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new DOMException("Full", "QuotaExceededError");
+    });
+    const star = button("Star KC at BUF");
+    fireEvent.click(star);
+    expect(screen.getByRole("alert").textContent).toMatch(/Could not update/);
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(star);
+    expect(star.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+it("uses displayed points for the margin, independently of complementary win chances", () => {
+  const grid = (away, home) => <TeamGrid games={[games[0]]} predictions={{
+    "2025-1-BUF-KC": { away_score: away, home_score: home, away_win_probability: .445, home_win_probability: .555 },
+  }} />;
+  const { rerender } = render(grid(20.5, 20.49));
+  const summary = screen.getByRole("group", { name: "Projected score margin and total" });
+  expect(within(summary).getByText("KC by 1")).toBeTruthy();
+  expect(within(summary).getByText("41 pts")).toBeTruthy();
+  expect(screen.getByRole("row", { name: /KC.*44% 21/ })).toBeTruthy();
+  expect(screen.getByRole("row", { name: /BUF.*56% 20/ })).toBeTruthy();
+  rerender(grid(20.4, 20.49));
+  expect(within(summary).getByText("Even score")).toBeTruthy();
+  expect(within(summary).getByText("40 pts")).toBeTruthy();
+  rerender(grid(17, 27));
+  expect(within(summary).getByText("BUF by 10")).toBeTruthy();
 });

@@ -11,9 +11,6 @@
   align-items: center;
   text-align: center;
 }
-h1 {
-  font-family: 'Orbitron', 'Playfair', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
-}
 
 h2.nfl-matchups {
   backdrop-filter: blur(2px);

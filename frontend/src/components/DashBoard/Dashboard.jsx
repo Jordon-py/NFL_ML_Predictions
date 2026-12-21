@@ -385,6 +385,8 @@ export default function Dashboard({
           </section>
         ) : (
           <TeamGrid
+            key={authSession?.userId}
+            profileId={authSession?.userId}
             week={weekValue ?? selectedWeek}
             games={safeGames}
             predictions={safePredictions}
