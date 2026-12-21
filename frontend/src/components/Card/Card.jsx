@@ -21,7 +21,7 @@ import React from 'react';
 import styles from './Card.module.css'; // CSS module styles
 import ForecastNotes from './ForecastNotes.jsx';
 
-import { kickoffTime, teamName } from '../../utils/matchupDisplay.js';
+import { kickoffTime, showScore, teamName } from '../../utils/matchupDisplay.js';
 
 const TEAM_CODE_ALIASES = {
   LA: 'LAR',
@@ -125,7 +125,6 @@ function TeamLogoBadge({ teamCode, teamName, logoSrc }) {
 }
 
 const isProbability = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
-const showScore = (value) => Number.isFinite(value) ? Math.round(value) : '—';
 
 /**
  * Normalize a 0-1 probability into a rounded 0-100 integer.

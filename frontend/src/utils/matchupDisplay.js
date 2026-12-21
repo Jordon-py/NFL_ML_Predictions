@@ -1,5 +1,8 @@
 import { normalizeTeamCode } from './gameUtils.js';
 
+// Only round for display. Accuracy metrics use the original projection.
+export const showScore = (value) => Number.isFinite(value) ? Math.round(value) : '—';
+
 const NFL_TEAMS_MAP = {
   ARI: 'Arizona Cardinals',
   ATL: 'Atlanta Falcons',

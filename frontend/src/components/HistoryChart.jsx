@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { showScore } from "../utils/matchupDisplay.js";
 
 const PAGE_SIZE = 12;
 
@@ -161,8 +162,8 @@ export default function HistoryChart({ history = [], summary = null }) {
       : "n/a";
   const analysisNote =
     resolvedCount > 0
-      ? `${resolvedCount} resolved games can be reviewed against final scores.`
-      : "Pending predictions will become more useful once final scores sync.";
+      ? "Compare your forecasts with the final scores below."
+      : "Check back after the games to compare your forecasts with the final scores.";
 
   if (rows.length === 0) {
     return (
@@ -175,7 +176,7 @@ export default function HistoryChart({ history = [], summary = null }) {
         </header>
         <div className="history-chart__empty">
           <strong>No saved predictions yet.</strong>
-          <p>Generate a forecast from the dashboard to build a reviewable model history.</p>
+          <p>Generate a prediction to save it to this profile.</p>
           <Link className="history-chart__emptyAction" to="/app">Go to dashboard</Link>
         </div>
       </section>
@@ -323,7 +324,7 @@ export default function HistoryChart({ history = [], summary = null }) {
               <div className="history-card__stats">
                 <div className="history-card__statRow">
                   <span className="history-card__statLabel">Prediction</span>
-                  <span className="history-card__statValue">{row.predictedAway ?? "—"} – {row.predictedHome ?? "—"}</span>
+                  <span className="history-card__statValue">{showScore(row.predictedAway)} – {showScore(row.predictedHome)}</span>
                 </div>
                 <div className="history-card__statRow">
                   <span className="history-card__statLabel">Final</span>

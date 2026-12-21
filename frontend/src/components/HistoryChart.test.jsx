@@ -4,6 +4,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import HistoryChart from "./HistoryChart.jsx";
 afterEach(cleanup);
 
+it("matches the dashboard score while grading the unrounded forecast", () => {
+  render(<HistoryChart history={[
+    { away_team: "HOU", home_team: "PHI", away_score: 22.5951, home_score: 21.5951,
+      final_away_score: 24, final_home_score: 21 },
+    { away_team: "LV", home_team: "KC", away_score: 0 },
+  ]} />);
+  expect(screen.getByText("23 – 22")).toBeTruthy();
+  expect(screen.getByText("0.8 pts")).toBeTruthy();
+  expect(screen.getByText("0 – —")).toBeTruthy();
+});
+
 describe("HistoryChart", () => {
   it("renders summary metrics and filters resolved predictions", () => {
     render(
