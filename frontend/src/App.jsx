@@ -7,7 +7,7 @@
 // Notes: Initializes the shared prediction state hook at the top level.
 // ==========================================
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   BrowserRouter as Router,
   Navigate,
@@ -136,9 +136,10 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
 function ProtectedAppShell({ authSession, onSignOut }) {
   const location = useLocation();
 
-  // Redirect anonymous visitors back to the landing page while preserving the intent.
+  // Capture only incoming links. An explicit sign-out must not carry one person's route to the next.
+  const [incoming] = useState(() => authSession.isAuthenticated ? null : location.pathname + location.search);
   if (!authSession.isAuthenticated) {
-    return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
+    return <Navigate to="/" replace state={incoming ? { from: incoming } : null} />;
   }
 
   return <PredictionAppRoutes key={authSession.userId} authSession={authSession} onSignOut={onSignOut} />;
