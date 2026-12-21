@@ -87,7 +87,7 @@ def tune_adaptive(oof, cutoff):
     return {side:shadow.tune_weight(oof, cutoff, side) for side in (False,True)}
 
 
-def fit_models(train, oof, cutoff):
+def fit_models(train, oof, cutoff, *, through_week=2):
     require((train.kickoff_utc+LAG<cutoff).all(), "Training crosses forecast cutoff")
     if len(oof):
         require((oof.kickoff_utc+LAG<cutoff).all() and oof.game_id.is_unique, "Unsafe prior errors")
@@ -103,7 +103,7 @@ def fit_models(train, oof, cutoff):
         logistic = make_pipeline(SimpleImputer(strategy="median"),StandardScaler(),
                         LogisticRegression(C=.2,max_iter=1000,random_state=42)).fit(
                             decisive[SHARED], decisive.home_win.astype(int))
-    return dict(core=train_v2(train), gate=gate, adjust=corrections(oof,gate),
+    return dict(core=train_v2(train, through_week=through_week), gate=gate, adjust=corrections(oof,gate),
                 sports=shadow.fit(sports,list(SPORTS)), weekly=weekly.fit(sports),
                 adaptive=tune_adaptive(oof,cutoff), logistic=logistic,
                 train_rows=len(train), sports_rows=len(sports), error_rows=len(oof),

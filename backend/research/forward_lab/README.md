@@ -58,3 +58,18 @@ python -m backend.research.forward_lab.checks ../lab/data ../lab/output --grade 
 ```
 
 The pooled expert comparison was motivated by [Jacobs et al.](https://www.cs.toronto.edu/~hinton/absps/jjnh91.pdf) and [Yao et al.](https://arxiv.org/abs/2101.08954). This is a lower-dimensional empirical implementation. The interval rule follows [Gneiting and Raftery, equation 43](https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf). No promotion or deployment command is included.
+
+## Week 14 release
+
+The Week 2 experiment and its frozen slate are unchanged. The separately requested Week 14 refit of E is the source of `backend/models/matchup_scores_v3.json`. Use the original data and out-of-fold bank in the validation archive. Run from the repository root, in the environment above.
+
+```bash
+python -m backend.research.forward_lab.release ../lab ../new-week14
+cmp ../new-week14/matchup_scores_v3.json backend/models/matchup_scores_v3.json
+```
+
+The refit requires 4,571 games (208 in 2026), 1,869 prior errors, and strict 24-hour outcome maturity before the first Week 15 cutoff. No Week 15 outcome enters the fit. The 15 available Week 15 results give only a retrospective sensitivity check. The prospective Week 16 lock for this refit has a separate hash. Live schedule updates may change live forecasts. Always score the original file for independent evaluation.
+
+The release uses a checksum-verified portable scorer for new games after Week 14. Its scores, calibrated probability and 80% total interval are computed together. The interval is in `explanation_fields.matchup.total_interval_80` on a prediction. Missing timely prices activate team estimates. Missing QB identities contribute zero. Insufficient history, checksum failure or a feed outage can fall back to older models. The release leaves existing saved picks and base pipelines intact.
+
+Verify `GET /status/release`, `GET /status/models` (matchup_scorer), and `GET /schedule/forecasts?season=2026&week=16` (prediction_source). The release marker is `nfl-2026-12-21-w14-v3`. Set `NFL_MATCHUP_SCORES=v2` to return to the prior scorer. Setting it to `0` disables the matchup layer. The rollout is operator-directed. Independent evidence of an accuracy gain is still pending.

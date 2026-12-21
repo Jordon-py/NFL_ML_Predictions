@@ -1,0 +1,97 @@
+"""Week 14 production parity, cutoff enforcement and rollback."""
+import asyncio
+
+from fastapi.testclient import TestClient
+import pandas as pd
+import pytest
+
+from backend.services import api_runtime as svc, forward_matchup as fm, matchup_runtime as rt
+from scripts.verify_production_release import check_forward
+
+KEY = (2026, 16, "PHI", "HOU")
+BASE = (21.595123579441747, 22.595123579441747)
+
+
+def frozen():
+    # As-of features only. The expected outputs were exported by the offline fit.
+    return dict(cutoff=pd.Timestamp('2026-12-21T20:35:19Z'), home_games=14, away_games=14,
+                off_sum=-3.989058754214369, allowed_sum=-.8786013710831975,
+                fast_off_sum=-7.345773080495392, fast_allowed_sum=.8286749922722914,
+                off_edge=-3.0756514852674206, def_edge=-3.7707763754210912,
+                fast_off_edge=-.8495110087123132, fast_def_edge=-9.655940108541682,
+                rest_edge=.8333333333333339, rest_sum=-4.5625, neutral=0, late=1, playoff=0,
+                elo_edge=-29.31422023117397, strength_gap=29.31422023117397,
+                league=22.97963178976789, prior_depth=14, prior_available=True,
+                prior_total_sum=-3.8474589730245716, prior_margin_edge=-10.131680296901916,
+                total_line=36.5, margin_line=-7.,
+                forward=dict(qb_total=0., qb_margin=0., timely=True, qb_pair_known=True))
+
+
+def test_export_matches_fitted_week14_model():
+    h,a,p,d = fm.project(frozen(), *BASE)
+    assert (h,a,p,*d["total_interval_80"]) == pytest.approx(
+        (15.62312130944718,22.088367122332727,.2758742426466057,
+         22.37880405862175,55.34541025340121), abs=1e-10)
+    assert d["fit_games"] == 4571 and d["trained_through_week"] == 14
+    assert d["artifact_sha256"] == fm.EXPECTED
+
+
+def test_prior_starters_lag_and_late_lines_are_excluded():
+    now = frozen()["cutoff"]
+    def context(delta):
+        games = pd.DataFrame([
+            dict(game_id="prior",season=2026,week=15,kickoff_utc=now-delta,home_team="PHI",
+                 away_team="HOU",home_qb_id="a",away_qb_id="b",home_score=21,away_score=9),
+            dict(game_id="next",season=2026,week=16,kickoff_utc=now+pd.Timedelta(hours=4),
+                 home_team="PHI",away_team="HOU",home_qb_id="c",away_qb_id="b")])
+        return fm.attach_context({KEY:frozen()}, games, now)[KEY]
+    assert context(fm.LAG)["forward"]["qb_total"] == 0
+    row = context(fm.LAG + pd.Timedelta(seconds=1))
+    assert row["forward"]["qb_total"] == row["forward"]["qb_margin"] == 1
+    row["forward"].update(timely=False, qb_total=0, qb_margin=0)
+    assert fm.project(row,*BASE)[:3] == fm.project(dict(row,total_line=70.,margin_line=20.),*BASE)[:3]
+
+
+def test_eligibility_checksum_and_rollback(monkeypatch,tmp_path):
+    past = (2026,14,"PHI","HOU")
+    monkeypatch.setattr(rt,"current_rows",lambda:{KEY:frozen(), past:frozen()})
+    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    def version(key):
+        return asyncio.run(rt.adjust(*key,*BASE))[3]["version"]
+    assert version(past) == "matchup-v2"
+    assert version(KEY) == fm.VERSION
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v2")
+    assert version(KEY) == "matchup-v2"
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","1")
+    bad = tmp_path/"bad.json"
+    bad.write_bytes(fm.FILE.read_bytes()+b" ")
+    monkeypatch.setattr(fm,"FILE",bad)
+    fm.parameters.cache_clear()
+    with pytest.raises(ValueError,match="checksum"):
+        fm.parameters()
+    assert not rt.scorer_status()["forward_enabled"]
+    assert version(KEY) == "matchup-v2"
+
+
+def test_live_routes_and_read_only_deployment_probe(monkeypatch):
+    from backend import main
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","1")
+    state = main.AppState()
+    for module in (main,svc):
+        monkeypatch.setattr(module,"state",state)
+        monkeypatch.setattr(module,"PREDICT_CACHE_TTL_SEC",0)
+    monkeypatch.setattr(svc,"EXPERT_PREDICTION_ENABLED",False)
+    state._load_dataset()
+    state._load_models()
+    body = dict(zip(fm.KEY, KEY))
+    monkeypatch.setattr(rt,"current_rows",lambda:{KEY:frozen()})
+    monkeypatch.setattr(svc,"_schedule_response",lambda **kw:[body])
+    monkeypatch.setattr(svc,"_persist_prediction_for_request",lambda *_:pytest.fail("unexpected write"))
+    client = TestClient(main.app)
+    pick = client.post("/predict/preview",json=body).json()
+    assert pick["prediction_source"].endswith("+matchup-v3")
+    assert pick["explanation_fields"]["matchup"]["trained_through_week"] == 14
+    result = check_forward(lambda path:client.get(path).json(), probe=True)
+    assert result["v3_games"] == result["games"] == 1
+    with pytest.raises(ValueError,match="Week 14"):
+        check_forward(lambda path: {"matchup_scorer":dict(rt.scorer_status(),through_week=15)})

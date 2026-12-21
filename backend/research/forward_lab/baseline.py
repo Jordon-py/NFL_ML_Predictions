@@ -11,11 +11,11 @@ from backend.services.matchup_scores import BASE_SHARE, FEATURES, UPDATE_RATE, p
 from .inputs import KEY, HEADS, LAG, require, ROOT, digest
 
 
-def train_v2(train):
+def train_v2(train, *, through_week=2):
     if train.season.max()<=2025:
         return fit(train,int(train.season.max()))
-    # Same objective and chronological calibration as production with W1-2 included.
-    require(train.loc[train.season.eq(2026),"week"].max()<=2, "Outside Week 2 freeze")
+    # Same objective and chronological calibration for a partial season.
+    require(through_week in (2, 14) and train.loc[train.season.eq(2026),"week"].max()==through_week, "Unexpected freeze")
     data = train.reset_index(drop=True)
     bundle = dict(version="matchup-v2",through=2026,update_rate=UPDATE_RATE,fit_games=len(data))
     for name in HEADS:
