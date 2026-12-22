@@ -1,6 +1,6 @@
 import React from 'react';
 import styles from './Card.module.css';
-import ForecastNotes from './ForecastNotes.jsx';
+import ForecastActions from './ForecastActions.jsx';
 import Star from './Star.jsx';
 
 import { kickoffTime, showScore, teamName } from '../../utils/matchupDisplay.js';
@@ -137,33 +137,91 @@ const derivePredictionMeta = (prediction) => {
   let homePct = formatProbabilityAsPercentage(homeProb);
   let awayPct = formatProbabilityAsPercentage(awayProb);
   // Only complementary odds share a rounding remainder. Never invent missing odds.
-  if (homePct != null && awayPct != null && Math.abs(homeProb + awayProb - 1) < 1e-9) {
+  const complementary = homePct != null && awayPct != null && Math.abs(homeProb + awayProb - 1) < 1e-9;
+  if (complementary) {
     if (homeProb >= awayProb) awayPct = 100 - homePct;
     else homePct = 100 - awayPct;
   }
 
+  const hasProbability = homePct != null || awayPct != null;
   return {
     hasScoreDetails,
+    complementary,
+    hasProbability,
+    hasPrediction: hasScoreDetails || hasProbability,
     homeScore,
     awayScore,
     homePct,
     awayPct,
   };
-}
+};
 
-// Keep the score margin consistent with the displayed points. Win probabilities
-// are a separate model output and may favor the other side in a close game.
-function ScoreSummary({ awayTeam, homeTeam, awayScore, homeScore }) {
-  if (!Number.isFinite(awayScore) || !Number.isFinite(homeScore)) return null;
-  const away = showScore(awayScore);
-  const home = showScore(homeScore);
-  const margin = Math.abs(away - home);
-  const edge = margin ? `${away > home ? awayTeam : homeTeam} by ${margin}` : 'Even score';
+// Keep the row order away/home for assistive technology and mirror it on screen.
+function MatchupBoard({ matchup, teams, forecast, loading, error }) {
+  const { hasScoreDetails, hasProbability, hasPrediction, complementary, awayPct } = forecast;
+  const board = React.useRef(null);
+  const rail = React.useRef(null);
+  const wasLoading = React.useRef(false);
+
+  // Only new forecasts animate. Reopening saved picks or filtering the grid stays quiet.
+  React.useLayoutEffect(() => {
+    const arrived = wasLoading.current && !loading && hasPrediction && !error;
+    wasLoading.current = loading;
+    if (arrived && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      board.current.animate?.(
+        [{ opacity: .76, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 240, easing: 'ease-out' }
+      );
+      rail.current?.animate?.(
+        [{ opacity: .3, transform: 'scaleY(.3)' }, { opacity: 1, transform: 'scaleY(1)' }],
+        { duration: 340, easing: 'ease-out' }
+      );
+    }
+  }, [loading, hasPrediction, error]);
 
   return (
-    <div className={styles.readout} role="group" aria-label="Projected score margin and total">
-      <strong>{edge}</strong>
-      <span> Total <b>{away + home} pts</b></span>
+    <div className={styles.board} data-odds={hasProbability} ref={board}>
+      <div className={styles.center} aria-hidden="true">
+        {hasScoreDetails ? (
+          <><span className={styles.projected}>Projected</span><span className={styles.dash} /></>
+        ) : <span className={styles.versus}>VS</span>}
+      </div>
+      <table className={styles.scoreboard} aria-label={hasPrediction ? 'Forecast' : 'Teams'}>
+        {hasPrediction && (
+          <thead className={styles.srOnly}>
+            <tr>
+              <th scope="col">Team</th>
+              {hasProbability && <th scope="col">Win chance</th>}
+              {hasScoreDetails && <th scope="col">Projected score</th>}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {teams.map(({ side, label, code, name, score, chance }) => (
+            <tr key={side} className={styles[side]}>
+              <th scope="row">
+                <TeamLogoBadge teamCode={code} teamName={name} logoSrc={matchup[side + '_logo']} />
+                <span className={styles.teamMeta}>{label} <b>{normalizeLogoTeamCode(code)}</b></span>
+                <span className={styles.teamName}>{name}</span>
+              </th>
+              {hasProbability && (
+                <td className={styles.chance} data-favorite={complementary && chance > 50}>
+                  {chance == null ? '—' : `${chance}%`}
+                </td>
+              )}
+              {hasScoreDetails && <td className={styles.points}>{showScore(score)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {hasProbability && <span className={styles.oddsLabel} aria-hidden="true">Win chance</span>}
+      {complementary && (
+        <div ref={rail} className={styles.split} aria-hidden="true"
+          data-leader={awayPct === 50 ? 'even' : awayPct > 50 ? 'away' : 'home'}
+          style={{ '--away-share': `${awayPct}%` }}>
+          {awayPct > 0 && awayPct < 100 && <span />}
+        </div>
+      )}
     </div>
   );
 }
@@ -234,13 +292,14 @@ export default function Card({
   const kickoff = kickoffTime(matchup.kickoff);
   const kickoffHasPassed = kickoff != null && kickoff <= now;
 
-  const { hasScoreDetails, homeScore, awayScore, homePct, awayPct } = derivePredictionMeta(prediction);
-  const hasProbability = homePct != null || awayPct != null;
-  const hasPrediction = hasScoreDetails || hasProbability;
+  const forecast = derivePredictionMeta(prediction);
+  const { hasPrediction, homeScore, awayScore, homePct, awayPct } = forecast;
   const teams = [
     { side: 'away', label: 'Away', code: awayTeam, name: awayFullName, score: awayScore, chance: awayPct },
     { side: 'home', label: 'Home', code: homeTeam, name: homeFullName, score: homeScore, chance: homePct },
   ];
+  const savedLabel = hasPrediction && prediction.kind && !prediction.saveError
+    ? `${prediction.kind === 'pregame' ? 'Pregame' : 'Replay'} · Saved` : null;
   const actualHasScore = Number.isFinite(actualScore?.home_score) && Number.isFinite(actualScore?.away_score);
 
   const cardClassName = buildCardClassNames({ hasPrediction, loading, error });
@@ -248,7 +307,10 @@ export default function Card({
     <article
       className={cardClassName}
       aria-label={`${awayFullName} at ${homeFullName}`}
-      style={{ '--away-color': matchup.away_color, '--home-color': matchup.home_color }}
+      style={{
+        '--away-color': matchup.away_color, '--home-color': matchup.home_color,
+        '--away-trim': matchup.away_color2, '--home-trim': matchup.home_color2,
+      }}
       aria-busy={loading ? 'true' : undefined}
     >
       <div className={styles.cardInner}>
@@ -276,6 +338,15 @@ export default function Card({
                 <strong>{localTime.format(kickoff)}</strong>
               </time>
             ) : <span>Kickoff TBD</span>}
+            {savedLabel && (
+              <span className={styles.saved} title={savedLabel}>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" /><path d="m6 10 3 3 5-6" />
+                </svg>
+                <span aria-hidden="true">Saved</span>
+                <span className={styles.srOnly}>{savedLabel}</span>
+              </span>
+            )}
             {onStar && (
               <button type="button" className={styles.star} aria-pressed={starred} onClick={onStar}
                 aria-label={`Star ${awayTeam} at ${homeTeam}`}
@@ -287,103 +358,12 @@ export default function Card({
           </div>
         </header>
 
-        <table className={styles.scoreboard} aria-label={hasPrediction ? 'Forecast' : 'Teams'}>
-          {hasPrediction && (
-            <thead>
-              <tr>
-                <th scope="col">Team</th>
-                {hasProbability && <th scope="col" aria-label="Win chance">Win %</th>}
-                {hasScoreDetails && <th scope="col">
-                  <span className={styles.srOnly}>Projected score</span>
-                  <span aria-hidden="true">Pts</span>
-                </th>}
-              </tr>
-            </thead>
-          )}
-          <tbody>
-            {teams.map(({ side, label, code, name, score, chance }) => (
-              <tr key={side}>
-                <th scope="row">
-                  <div className={styles.team} style={{
-                      '--team-color': matchup[side + '_color'],
-                      '--team-trim': matchup[side + '_color2'],
-                    }}>
-                    <TeamLogoBadge teamCode={code} teamName={name} logoSrc={matchup[side + '_logo']} />
-                    <div>
-                      <div className={styles.teamMeta}>{label} <span>{normalizeLogoTeamCode(code)}</span></div>
-                      <span className={styles.teamName}>{name}</span>
-                    </div>
-                  </div>
-                </th>
-                {hasProbability && <td>
-                  {chance == null ? '—' : (
-                    <span className={styles.chance} data-favorite={chance > 50}>
-                      {chance}%
-                      <span className={styles.chanceTrack} aria-hidden="true">
-                        <span style={{ width: `${chance}%` }} />
-                      </span>
-                    </span>
-                  )}
-                </td>}
-                {hasScoreDetails && <td className={styles.points}>{showScore(score)}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Prediction body / footer */}
-        <footer className={`${styles.gameCardFooter} game-card__footer`}>
-          {loading ? (
-            <div className={styles.actionPanel} role="status" aria-live="polite">
-              <span className="game-card__prediction--loading">
-                <span className={styles.spinner} aria-label="Loading" /> Calculating forecast…
-              </span>
-            </div>
-          ) : error ? (
-            <div className={`${styles.actionPanel} ${styles.errorPanel}`} role="alert">
-              <strong>Prediction unavailable</strong>
-              <span>{error}</span>
-              <button
-                type="button"
-                className={styles.predictButton}
-                onClick={onClick}
-                disabled={typeof onClick !== 'function'}
-              >
-                Try again
-              </button>
-            </div>
-          ) : hasPrediction ? (
-            <>
-              {prediction?.saveError ? <div role="alert">{prediction.saveError}
-                <button type="button" className="profile-link" onClick={onClick}>Retry save</button>
-              </div> : prediction?.kind && <small>{prediction.kind === 'pregame' ? 'Pregame' : 'Replay'} · Saved</small>}
-              <div className={styles.summary}>
-                <ScoreSummary awayTeam={awayTeam} homeTeam={homeTeam} awayScore={awayScore} homeScore={homeScore} />
-                {typeof onReset === 'function' && (
-                  <button type="button" className={styles.resetButton}
-                    onClick={() => onReset(matchup)} aria-label="Reset prediction">
-                    Reset
-                  </button>
-                )}
-              </div>
-              {actualHasScore && <div>Final score · {awayTeam} {actualScore.away_score} · {homeTeam} {actualScore.home_score}</div>}
-              <ForecastNotes key={prediction?.ts ?? prediction?.timestamp ?? prediction?.game_id}
-                matchup={matchup} prediction={prediction} />
-            </>
-          ) : (
-            <div className={styles.actionPanel}>
-              {kickoffHasPassed && <span>A forecast run now is not a pregame prediction.</span>}
-              <button
-                type="button"
-                className={styles.predictButton}
-                onClick={onClick}
-                disabled={typeof onClick !== 'function'}
-              >
-                {kickoffHasPassed ? "Run historical forecast" : "Generate prediction"}
-              </button>
-            </div>
-          )}
-        </footer>
+        <MatchupBoard matchup={matchup} teams={teams} forecast={forecast} loading={loading} error={error} />
+        {actualHasScore && (
+          <div className={styles.hint}>Final score · {awayTeam} {actualScore.away_score} · {homeTeam} {actualScore.home_score}</div>
+        )}
+        <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast}
+          loading={loading} error={error} kickoffHasPassed={kickoffHasPassed} onClick={onClick} onReset={onReset} />
       </div>
 
       {/* Optional progress meter (e.g., confidence, pipeline completeness) */}

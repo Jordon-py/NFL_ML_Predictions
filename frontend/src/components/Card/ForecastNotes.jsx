@@ -38,8 +38,8 @@ export default function ForecastNotes({ matchup, prediction }) {
   if (!notes && !canRequest) return null;
 
   return (
-    <details className={styles.forecastNotes}>
-      <summary>AI commentary</summary>
+    <div className={styles.forecastNotes}>
+      <h3>AI commentary</h3>
       <p className={styles.notesHint}>Commentary is separate from the score and win chances above.</p>
       {notes ? <p className={styles.notesText}>{notes}</p> : (
         <>
@@ -49,6 +49,6 @@ export default function ForecastNotes({ matchup, prediction }) {
           {status === 'error' && <p role="status">Commentary is unavailable. The forecast is unchanged.</p>}
         </>
       )}
-    </details>
+    </div>
   );
 }

@@ -126,10 +126,14 @@ describe("TeamGrid slate filters", () => {
     expect(board.getByRole("row", { name: /BUF.*64% 27/ })).toBeTruthy();
     expect(screen.getByText("50 pts")).toBeTruthy();
 
-    const commentary = screen.getByText("AI commentary").closest("details");
-    expect(commentary.open).toBe(false);
-    commentary.open = true;
-    expect(await screen.findByText(/Buffalo's home win profile/)).toBeTruthy();
+    const details = screen.getByRole("button", { name: "Details" });
+    const panel = document.getElementById(details.getAttribute("aria-controls"));
+    expect(panel.hidden).toBe(true);
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(details);
+    expect(panel.hidden).toBe(false);
+    expect(within(panel).getByRole("heading", { name: "AI commentary" })).toBeTruthy();
+    expect(await within(panel).findByText(/Buffalo's home win profile/)).toBeTruthy();
 
   });
 });
