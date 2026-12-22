@@ -5,6 +5,7 @@ import { predictGame } from "../../api/client.js";
 import { buildMatchupKey, buildPredictPayload, getGameWeek } from "../../utils/gameUtils.js";
 import { MAX_WEEK, makeSlateLink } from "../../utils/slateLinks.js";
 import "./Dashboard.css";
+import { useScorePrompt } from "../ScorePick";
 import WeekCoach from "./WeekCoach.jsx";
 
 function formatKickoff(value) {
@@ -76,7 +77,6 @@ export default function Dashboard({
   const safeLoading = loading && typeof loading === "object" ? loading : {};
   const safeErrors = errors && typeof errors === "object" ? errors : {};
   const userId = (authSession?.local || authSession?.cloud) ? null : authSession?.userId || null;
-  const [saveIssue, setSaveIssue] = useState("");
 
   // Browser history can change the active schedule without a button press.
   useEffect(() => {
@@ -148,7 +148,14 @@ export default function Dashboard({
     }
   };
 
-  const onPredict = async (game) => {
+  const [offerPick, pickPrompt] = useScorePrompt(authSession?.savePick);
+  const slateRevision = useRef(0);
+  useEffect(() => {
+    slateRevision.current++;
+  }, [loadedSeason, weekValue, scheduleLoading]);
+
+  const onPredict = async (game, { bulk = false, coachForecast } = {}) => {
+    const revision = slateRevision.current;
     const key = buildMatchupKey(game);
     if (!key || safeLoading[key]) return;
 
@@ -157,28 +164,28 @@ export default function Dashboard({
 
     try {
       const payload = buildPredictPayload(game);
-      if (authSession?.cloud) {
+      if (authSession?.cloud || authSession?.local) {
         const retry = safePredictions[key]?.retrySnapshot;
-        const forecast = retry ?? await predictGame(payload, null, { local: true });
+        const forecast = retry ?? coachForecast ?? await predictGame(payload, null, { local: true });
+        if (buildMatchupKey(forecast) !== key) throw Error("Forecast does not match this game.");
         const kind = retry?.kind ?? (new Date(game.kickoff).getTime() > Date.now() ? 'pregame' : 'replay');
-        const result = await authSession.saveForecast(forecast, kind);
-        setPrediction?.(key, result.ok ? result.saved :
-          { ...forecast, retrySnapshot: { ...forecast, kind }, saveError: result.message });
+        const snapshot = { ...forecast, kickoff: game.kickoff, kind };
+        const result = await authSession.saveForecast(snapshot, kind);
+        if (!result.ok) {
+          setPrediction?.(key, { ...forecast, retrySnapshot: snapshot, saveError: result.message });
+          return;
+        }
+        const saved = result.saved;
+        setPrediction?.(key, authSession.cloud ? saved : { ...saved, kind: undefined });
+        if (!bulk && revision === slateRevision.current) {
+          offerPick({ ...game, ...saved });
+        }
         return;
       }
-      const prediction = authSession?.local
-        ? await predictGame(payload, null, { local: true })
-        : await predictGame(payload, userId);
+      const prediction = await predictGame(payload, userId);
       const predictionKey = buildMatchupKey(prediction);
       setPrediction?.(key, prediction);
-      if (predictionKey && predictionKey !== key) {
-        setPrediction?.(predictionKey, prediction);
-      }
-      if (authSession?.local) {
-        const result = authSession.saveForecast(prediction);
-        if (!result.ok) setSaveIssue(result.message);
-        return;
-      }
+      if (predictionKey && predictionKey !== key) setPrediction?.(predictionKey, prediction);
       let refreshedFromServer = false;
       if (typeof refreshHistory === "function") {
         try {
@@ -225,7 +232,7 @@ export default function Dashboard({
         const key = buildMatchupKey(game);
         return key && !safePredictions[key] && !safeLoading[key];
       });
-      await runWithLimit(targets, 4, onPredict);
+      await runWithLimit(targets, 4, game => onPredict(game, { bulk: true }));
     } finally {
       setIsBulkLoading(false);
     }
@@ -308,7 +315,13 @@ export default function Dashboard({
             )}
             {canStepWeek && !scheduleLoading && !scheduleError && safeGames.length > 0 && (
               <WeekCoach key={`${userId}-${loadedSeason}-${weekValue}`}
-                season={loadedSeason} week={Number(weekValue)} userId={userId} />
+                season={loadedSeason} week={Number(weekValue)} userId={userId}
+                onForecast={forecast => {
+                  const game = safeGames.find(item => buildMatchupKey(item) === buildMatchupKey(forecast));
+                  if (game && authSession?.savePick && Date.parse(game.kickoff) > Date.now()) {
+                    void onPredict(game, { coachForecast: forecast });
+                  }
+                }} />
             )}
           </div>
           <form className="dashboard__controlGroup" id="week-picker" hidden={!pickerOpen}
@@ -360,9 +373,6 @@ export default function Dashboard({
           </div>
         </section>
 
-        {saveIssue && <p role="alert" className="dashboard__notice">
-          Forecast not saved. {saveIssue}
-        </p>}
         {scheduleError ? (
           <section className="dashboard__notice dashboard__notice--error" role="alert">
             <p>
@@ -405,6 +415,7 @@ export default function Dashboard({
         )}
 
       </main>
+      {pickPrompt}
     </>
   );
 }

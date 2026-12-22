@@ -3,7 +3,7 @@ import { getWeekForecasts, premiumChat } from "../../api/client.js";
 import { coachReply, shortcuts } from "./coachReplies.js";
 import "./WeekCoach.css";
 
-export default function WeekCoach({ season, week, userId }) {
+export default function WeekCoach({ season, week, userId, onForecast }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
@@ -47,6 +47,7 @@ export default function WeekCoach({ season, week, userId }) {
       }
       if (rank && result?.favorites?.length) weeklyResult.current = result;
       setMessages((items) => [...items, answer]);
+      if (!rank && result?.has_prediction && result.prediction) onForecast?.(result.prediction);
     } catch {
       setFailed(request);
     } finally {

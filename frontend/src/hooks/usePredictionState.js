@@ -236,7 +236,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
   const [predictions, setPredictions] = useState(() => {
     // The route remounts on profile changes. The newest forecast wins per matchup.
     const latest = {};
-    if (isLocal) for (const row of authSession.user.history) latest[buildMatchupKey(row)] ??= row;
+    if (isLocal) for (const row of authSession.user.history) latest[buildMatchupKey(row)] ??= authSession.local ? { ...row, kind: undefined } : row;
     return latest;
   });
   const [history, setHistory] = useState(() => {
@@ -455,6 +455,7 @@ export function usePredictionState(authSession = null, linkedSlate = null) {
 
   return {
     schedule,
+    teamMeta,
     week,
     predictions,
     loading: loadingByKey,

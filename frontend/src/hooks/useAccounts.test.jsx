@@ -54,3 +54,25 @@ it('does not grade replays or ties as wins', () => {
   expect(buildHistorySummaryFromEntries([{ ...row, kind: 'replay' }, { ...row, final_home_score: 13 },
     { ...row, kind: 'pregame', final_home_score: 10 }]).win_rate).toBe(0);
 });
+
+it('syncs a personal score separately, survives a failed edit and ignores late updates after clearing', async () => {
+  const pair = { pick_home: 0, pick_away: 17 };
+  neon.savePick = vi.fn().mockResolvedValueOnce(pair).mockRejectedValueOnce(Error('offline'));
+  const { result } = renderHook(useTestSession);
+  await enter(result, 'one');
+  let row;
+  await act(async () => { row = (await result.current.saveForecast(game, 'pregame')).saved; });
+  await act(async () => { expect((await result.current.savePick(row, pair)).ok).toBe(true); });
+  expect(neon.savePick).toHaveBeenCalledWith({ id: 'one', generation: 'one-1' }, row, pair);
+  expect(result.current.user.history[0]).toEqual({ ...row, ...pair });
+  await act(async () => {
+    expect((await result.current.savePick(row, { ...pair, pick_home: 21 })).ok).toBe(false);
+  });
+  expect(result.current.user.history[0].pick_home).toBe(0);
+  const late = result.current.savePick;
+  await act(async () => { await result.current.clearHistory(); });
+  neon.savePick.mockResolvedValueOnce(pair);
+  await act(async () => { await late(row, pair); });
+  expect(result.current.user.history).toEqual([]);
+  expect(localStorage.length).toBe(0);
+});

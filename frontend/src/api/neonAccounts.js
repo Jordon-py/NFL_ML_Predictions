@@ -1,4 +1,5 @@
 import { createClient } from '@neon/neon-js';
+import { canPick, hasPick } from '../utils/personalScores';
 import { savedForecast } from '../utils/localProfiles';
 import { buildMatchupKey } from '../utils/gameUtils';
 
@@ -23,8 +24,9 @@ export async function verify(email, otp) {
   return user.id;
 }
 
+const columns = 'snapshot,kind,saved_at,pick_away,pick_home';
 function unpack(row) {
-  const pick = savedForecast(row.snapshot);
+  const pick = savedForecast({ ...row.snapshot, pick_home: row.pick_home, pick_away: row.pick_away });
   return pick && { ...pick, kind: row.kind, ts: row.saved_at };
 }
 
@@ -41,7 +43,7 @@ export async function loadAccount(owner) {
   const { name, color, season, week, generation } = details;
   const history = [];
   for (let offset = 0; ; offset += 100) {
-    const rows = await read(client.from('nfl_picks').select('snapshot,kind,saved_at')
+    const rows = await read(client.from('nfl_picks').select(columns)
       .eq('owner', owner).eq('generation', generation).order('saved_at', { ascending: false })
       .order('game').order('kind').range(offset, offset + 99));
     history.push(...rows.map(unpack).filter(Boolean));
@@ -60,7 +62,7 @@ export async function save({ id: owner, generation }, forecast, kind) {
   const snapshot = savedForecast(forecast);
   if (!snapshot) throw Error('Incomplete forecast');
   const game = buildMatchupKey(snapshot);
-  const columns = 'snapshot,kind,saved_at';
+
   const { data, error } = await client.from('nfl_picks').insert({ owner, generation, game, kind, snapshot })
     .select(columns).single();
   if (!error) return unpack(data);
@@ -68,4 +70,12 @@ export async function save({ id: owner, generation }, forecast, kind) {
   // A repeated click or network retry returns the first saved prediction.
   return unpack(await read(client.from('nfl_picks').select(columns).eq('owner', owner)
     .eq('generation', generation).eq('game', game).eq('kind', kind).single()));
+}
+
+export async function savePick({ id, generation }, game, scores) {
+  if (game.kind !== 'pregame' || !canPick(game) || !hasPick(scores)) throw Error('Invalid pick');
+  const { pick_home, pick_away } = scores;
+  return read(client.from('nfl_picks').update({ pick_home, pick_away })
+    .eq('owner', id).eq('generation', generation).eq('game', buildMatchupKey(game))
+    .eq('kind', 'pregame').eq('saved_at', game.ts).select('pick_home,pick_away').single());
 }

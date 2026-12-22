@@ -108,6 +108,8 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
         path="history"
         element={(
           <HistoryPage
+            schedule={schedule}
+            teamMeta={predictionState.teamMeta}
             authSession={authSession}
             onSignOut={onSignOut}
             history={history}
