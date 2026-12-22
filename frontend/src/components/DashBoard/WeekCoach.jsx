@@ -60,6 +60,9 @@ export default function WeekCoach({ season, week, userId }) {
     }}>
       <button type="button" ref={trigger} aria-expanded={open} aria-controls="coach-panel"
         className="dashboard__btn week-coach__toggle" onClick={() => open ? close() : setOpen(true)}>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M10 4c.7 6 2 8 8 9-6 1-7.3 3-8 9-.8-6-2-8-8-9 6-1 7.2-3 8-9ZM19 2v6m-3-3h6" />
+        </svg>
         {open ? "Close coach" : "Ask AI Coach"}
       </button>
       <section id="coach-panel" hidden={!open} aria-labelledby="coach-title">

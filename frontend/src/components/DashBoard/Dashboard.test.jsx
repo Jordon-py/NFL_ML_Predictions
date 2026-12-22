@@ -103,3 +103,19 @@ it("moves keyboard focus to the week picker and returns on Escape without loadin
   expect(document.activeElement).toBe(button);
   expect(load).not.toHaveBeenCalled();
 });
+
+it("keeps the active week in the calendar trigger until a new schedule is loaded", () => {
+  const props = { seasonContext: { current_season: 2026 }, loadScheduleForWeek: vi.fn() };
+  const { rerender } = render(<Dashboard {...props} week={16} />);
+  const picker = screen.getByRole("button", { name: "Jump to week" });
+  expect(screen.getByRole("heading", { name: "Week 16 predictions" }).contains(picker)).toBe(true);
+  fireEvent.click(picker);
+  const panel = screen.getByRole("form", { name: "Choose season and week" });
+  expect(picker.getAttribute("aria-controls")).toBe(panel.id);
+  fireEvent.change(screen.getByLabelText("Week"), { target: { value: "10" } });
+  expect(picker.textContent).toBe("Week 16");
+  fireEvent.click(screen.getByRole("button", { name: "Show games" }));
+  expect(picker.getAttribute("aria-expanded")).toBe("false");
+  rerender(<Dashboard {...props} week={10} />);
+  expect(picker.textContent).toBe("Week 10");
+});

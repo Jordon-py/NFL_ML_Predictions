@@ -2,12 +2,13 @@
   min-width: 0;
   position: relative;
   isolation: isolate;
-  padding: .48rem 1rem .9rem;
+  --gutter: 1rem;
+  padding: .32rem var(--gutter) .7rem;
   container: matchup / inline-size;
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid var(--rule);
-  background: linear-gradient(145deg, #132332, #0c1722 78%);
+  background: linear-gradient(125deg, #122434, #0d1926 78%);
   color: #f4f8ff;
   box-shadow: 0 8px 18px #0003;
   transition: border-color 150ms ease;
@@ -77,10 +78,10 @@ div.cardInner {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: .1rem .45rem;
-  padding-bottom: .4rem;
+  padding-bottom: .15rem;
   border-bottom: 1px solid var(--rule);
   color: #cadcf2;
-  font: 550 .86rem/1.4 var(--font-sans);
+  font: 550 .9rem/1.4 var(--font-sans);
 }
 
 .star {
@@ -125,48 +126,79 @@ div.cardInner {
 .scoreboard {
   border-collapse: collapse;
   width: 100%;
-  font: 600 .96rem/1.3 var(--font-sans);
+  font: 600 1rem/1.3 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 .scoreboard th, .scoreboard td { padding: .65rem 0; text-align: right; }
 .scoreboard th:first-child { text-align: left; }
 .scoreboard :is(th, td):not(:first-child) { width: 3.65rem; white-space: nowrap; }
 .scoreboard thead th, .teamMeta {
-  font: 650 .72rem/1.3 var(--font-sans);
-  letter-spacing: .08em;
-  color: #a8bed9;
+  font: 620 .8rem/1.3 var(--font-sans);
+  letter-spacing: .045em;
+  color: #b8ccdf;
   text-transform: uppercase;
 }
-.scoreboard thead th { padding: .25rem 0 0; }
+.scoreboard thead th { padding: .15rem 0 0; }
 .scoreboard tbody tr + tr { border-top: 1px solid #293e55; }
-.team { display: flex; align-items: center; gap: .75rem; }
-.teamName { display: block; overflow-wrap: anywhere; }
-.teamMeta { display: flex; gap: .45rem; margin-bottom: .18rem; }
-.teamMeta span { color: #d2eaff; }
+.team { display: flex; align-items: center; gap: .78rem; }
+.teamName { display: block; font-weight: 680; letter-spacing: -.016em; overflow-wrap: anywhere; }
+.teamMeta { display: flex; flex-wrap: wrap; gap: .1rem .45rem; margin-bottom: .18rem; }
+.teamMeta span { color: #e1effd; }
+
+/* Anchor each light to its logo, even when a longer team name wraps. */
 .logoFrame {
+  --team: var(--team-color, #385e84);
+  --trim: color-mix(in oklab, var(--team-trim, var(--team)) 66%, #ddefff);
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   flex: none;
   width: 3rem;
   aspect-ratio: 1;
-  border-radius: 13px;
-  background: linear-gradient(140deg, color-mix(in srgb, var(--team-color, #38678d) 60%, #517393), #0a1522);
-  border: 1px solid #ffffff26;
 }
-.gameCardLogo { width: 86%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 2px 3px #0005); }
-.logoFallback { font-size: .74rem; }
+.logoFrame::before, .logoFrame::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: calc(-1 * var(--gutter));
+}
+.logoFrame::before {
+  width: 178%;
+  height: 140%;
+  background: radial-gradient(ellipse at 42% 50%, #e9f6ff55, transparent 53%),
+    radial-gradient(ellipse at left center, color-mix(in oklab, var(--team) 82%, #87accd), transparent 72%);
+  opacity: .8;
+}
+.logoFrame::after {
+  height: 78%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--trim);
+  box-shadow: 0 0 .6rem var(--trim);
+}
+.gameCardLogo { width: 100%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 1px 1px #e9f4ff6e) drop-shadow(0 3px 4px #0006); }
+.logoFallback { font-weight: 750; font-size: .85rem; text-shadow: 0 1px 3px #000; }
+@media (prefers-reduced-motion: no-preference) {
+  .logoFrame::before { transition: opacity .22s ease; }
+  .logoFrame::after { transition: transform .22s ease; }
+}
+.card:focus-within .logoFrame::before, .card:hover .logoFrame::before { opacity: 1; }
+.card:focus-within .logoFrame::after, .card:hover .logoFrame::after { transform: scaleY(1.18); }
+
 .scoreboard td { color: #c3d5e9; }
-.scoreboard .points { color: white; font-weight: 750; font-size: 1.72rem; }
+.scoreboard .points { color: white; font-weight: 760; font-size: 1.88rem; letter-spacing: -.04em; }
 .chance {
   display: inline-grid;
   gap: .35rem;
   vertical-align: middle;
-  width: 3.15rem;
-  font-size: .96rem;
-  font-weight: 650;
-  color: #bfd2e4;
+  width: 3.2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #c9d7e8;
 }
-.chance[data-favorite="true"] { color: var(--mint); }
+.chance[data-favorite="true"] { color: var(--mint); font-weight: 780; }
 .chanceTrack { background: #36495c; height: 4px; border-radius: 4px; overflow: hidden; }
 .chanceTrack span { display: block; height: 100%; background: currentColor; border-radius: inherit; }
 .gameCardFooter { overflow-wrap: anywhere; }
@@ -178,7 +210,7 @@ div.cardInner {
   flex-wrap: wrap;
   border-top: 1px solid #334962;
   color: #c5d8ed;
-  font-size: .9rem;
+  font-size: .94rem;
   font-variant-numeric: tabular-nums;
 }
 .readout { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding-block: .5rem; }
@@ -218,9 +250,10 @@ div.cardInner {
   .resetButton { padding-inline: .22rem; }
   .team { gap: .48rem; }
   .logoFrame { width: 2.45rem; }
-  .teamName { font-size: .88rem; }
+  .teamName { font-size: .94rem; }
+  .scoreboard thead th, .teamMeta { font-size: .76rem; }
   .scoreboard :is(th, td):not(:first-child) { width: 3rem; }
-  .scoreboard .points { font-size: 1.45rem; }
+  .scoreboard .points { font-size: 1.62rem; }
 }
 
 .spinner {
@@ -265,8 +298,7 @@ div.cardInner {
 }
 
 .hasPrediction {
-  border-color: #366660;
-  box-shadow: inset 0 2px var(--mint);
+  border-color: #33575b;
 }
 
 .premiumButton {
@@ -275,7 +307,7 @@ div.cardInner {
   justify-content: center;
   gap: 0.5rem;
   width: 100%;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0.45rem 1rem;
   border-radius: 12px;
   border: 1px dashed color-mix(in oklab, #e2b342 50%, #54ade8 50%);

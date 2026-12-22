@@ -304,7 +304,10 @@ export default function Card({
             {teams.map(({ side, label, code, name, score, chance }) => (
               <tr key={side}>
                 <th scope="row">
-                  <div className={styles.team} style={{ '--team-color': matchup[side + '_color'] }}>
+                  <div className={styles.team} style={{
+                      '--team-color': matchup[side + '_color'],
+                      '--team-trim': matchup[side + '_color2'],
+                    }}>
                     <TeamLogoBadge teamCode={code} teamName={name} logoSrc={matchup[side + '_logo']} />
                     <div>
                       <div className={styles.teamMeta}>{label} <span>{normalizeLogoTeamCode(code)}</span></div>
