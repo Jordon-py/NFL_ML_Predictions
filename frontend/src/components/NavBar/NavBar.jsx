@@ -2,6 +2,7 @@ import { teamAccent, teamInfo } from '../../utils/teams';
 import { useLayoutEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ProfileBadge } from '../Profiles';
+import { ModeSwitch } from '../FanTheme';
 import Brand from '../Brand';
 import { profileDestination } from '../../utils/localProfiles';
 import './NavBar.css';
@@ -61,6 +62,7 @@ export default function NavBar({ state = {}, authSession, onSignOut }) {
             <span aria-hidden="true" className="navBar__dot" />
             <span className="navBar__health">{label}</span>
           </span>
+          <ModeSwitch />
           {user && (
             <Link to="/settings" className="navBar__user" aria-label={[`Manage or switch profiles, ${user.name}`, teamInfo(user.team)?.name].filter(Boolean).join(", ")}>
               <ProfileBadge {...user} />

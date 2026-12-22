@@ -470,3 +470,28 @@ div.cardInner {
   .card, .premiumButton { transition: none; }
   .spinner { animation: none; }
 }
+
+/* The colors around each logo stay with the two teams on the field. */
+[data-fan-mode] .card { color: var(--ink); }
+[data-fan-mode] :is(.kickoffRow,.teamMeta,.versus,.projected,.oddsLabel,.gameCardFooter,.notesHint) { color: var(--mist); }
+[data-fan-mode] :is(.teamMeta b,.scoreboard .points,.scoreboard .chance) { color: var(--ink); }
+[data-fan-mode] .kickoffRow small { color: var(--focus); }
+[data-fan-mode] .kickoffRow .saved { color: var(--success); }
+[data-fan-mode] .scoreboard .chance[data-favorite=true] { color: var(--accent); }
+[data-fan-mode] .dash { background: var(--mist); }
+[data-fan-mode] .split { --left: var(--outline); --right: var(--outline); }
+[data-fan-mode] .split[data-leader=away] { --left: var(--accent); }
+[data-fan-mode] .split[data-leader=home] { --right: var(--accent); }
+[data-fan-mode] .split span { background: var(--ink); box-shadow: 0 0 4px var(--solid); }
+[data-fan-mode] .actionRow[data-ready=true], [data-fan-mode] .readout span { border-color: var(--rule); }
+[data-fan-mode] .actionRow button, [data-fan-mode] .textButton { color: var(--accent); }
+[data-fan-mode] .actionRow .predictButton, [data-fan-mode] .premiumButton {
+  color: var(--ink); background: var(--glaze), var(--lit); border-color: var(--glass-border); box-shadow: var(--lens);
+}
+[data-fan-mode] :is(.predictButton,.premiumButton,.disclosure,.textButton):hover:enabled {
+  color: var(--accent); border-color: var(--accent); background: var(--solid);
+}
+[data-fan-mode] .errorPanel { color: var(--danger); }
+[data-fan-mode=light] .board::before, [data-fan-mode=light] .board::after { opacity: .57; }
+[data-fan-mode=light] .gameCardLogo { filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 4px 6px #11213635); }
+[data-fan-mode=light] .logoFallback { text-shadow: none; }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ProfileForm, ProfilePicker } from '../components/Profiles';
+import { AppearanceSettings } from '../components/FanTheme';
 import NavBar from '../components/NavBar/NavBar';
 import { profileDestination } from '../utils/localProfiles';
 
@@ -47,6 +48,7 @@ export default function ProfilePage({ authSession, onSignOut, health }) {
             onClick={() => { setRemoving(true); setMessage(''); }}>Remove profile</button>)}
         </section>
         {authSession.cloud ? <section className="profile-panel">
+          <AppearanceSettings />
           <h2>Verified account</h2>
           <p style={{ overflowWrap: 'anywhere' }}>{user.email}</p>
           <p className="profile-privacy">Your forecasts and last viewed week sync across devices. Browser-only profiles stay on this device.</p>

@@ -81,3 +81,22 @@
   .panel { align-self: start; }
 }
 .personal { grid-column: 1 / -1; padding: 1rem; border: 1px solid #83d6ff55; border-radius: 1rem; }
+
+[data-fan-mode] .overview :is(.panel,.personal) {
+  background: var(--pane);
+  border-color: var(--glass-border);
+  border-radius: 1.15rem;
+  box-shadow: var(--depth);
+}
+[data-fan-mode] .overview :is(h1,h2) { letter-spacing: -.035em; }
+[data-fan-mode] .overview h2 { font-size: 1.35rem; }
+[data-fan-mode] .overview a { color: var(--accent); font-weight: 650; }
+[data-fan-mode] .overview .personal {
+  background: linear-gradient(110deg, var(--lit), transparent 75%), var(--pane);
+}
+[data-fan-mode] .personal h2, [data-fan-mode] .personal p { margin: .2rem 0; }
+[data-fan-mode] .overview .games li { border-color: var(--rule); }
+[data-fan-mode] .overview .action {
+  background: var(--control); border-color: var(--outline); color: var(--ink);
+  box-shadow: var(--lens); cursor: pointer; border-radius: .82rem;
+}
