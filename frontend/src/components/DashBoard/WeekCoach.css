@@ -2,9 +2,13 @@
 
 .week-coach__toggle {
   margin-left: auto;
-  color: #ffdb88;
-  border-color: #94713f;
-  background: #33291b;
+  color: #bcffef;
+  border-color: #43877c;
+  background: #103631;
+}
+.week-coach__toggle svg { color: var(--mint); }
+.week-coach__toggle[aria-expanded="true"] {
+  border-color: var(--mint);
 }
 
 .week-coach section {

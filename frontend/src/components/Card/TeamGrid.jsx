@@ -257,10 +257,15 @@ export default function TeamGrid({
               <Star filled={starCount > 0} /><span>Starred</span>{starCount}
             </button>
           )}
-          <button type="button" className="team-grid__btn team-grid__btn--ghost"
+          <button type="button" className="team-grid__btn team-grid__btn--ghost team-grid__tool"
+            aria-label="Filters & sort" title="Filters & sort"
             ref={filtersButton} aria-controls={filtersId} aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen(!filtersOpen)}>
-            Filters &amp; sort
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+              <circle cx="8.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" />
+            </svg>
+            <span>Filters &amp; sort</span>
           </button>
           <div className="team-grid__options" id={filtersId} hidden={!filtersOpen}
             onKeyDown={(event) => {

@@ -120,7 +120,7 @@ export default function Dashboard({
   };
   const firstKickoff = safeGames[0]?.kickoff;
   const gameCount = `${safeGames.length} game${safeGames.length === 1 ? "" : "s"}`;
-  const summary = firstKickoff ? `${gameCount} · First kickoff: ${formatKickoff(firstKickoff)}` : gameCount;
+  const summary = firstKickoff ? `${gameCount} · Starts ${formatKickoff(firstKickoff)}` : gameCount;
   const loadingLabel = linkedSlate
     ? `Fetching ${linkedSlate.season} Week ${linkedSlate.week}` : "Finding upcoming games…";
   const healthyService = health?.status === "healthy";
@@ -254,19 +254,25 @@ export default function Dashboard({
         <section className="dashboard__hero" onKeyDown={(event) => {
           if (event.key === "Escape" && pickerOpen && !event.target.closest(".week-coach")) closePicker();
         }}>
+          <div className="dashboard__backdrop" aria-hidden="true" />
           <div className="dashboard__titleWrap">
             <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
-            <h1 className="dashboard__title">
-              {scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}
+            <h1 className="dashboard__title" aria-label={scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}>
+              <button type="button" className="dashboard__picker" aria-label="Jump to week" title="Jump to week"
+                ref={pickerButton} disabled={scheduleLoading} aria-expanded={pickerOpen}
+                aria-controls="week-picker" onClick={() => setPickerOpen(!pickerOpen)}>
+                {scheduleLoading ? "Loading…" : weekLabel}
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
             </h1>
             {canStepWeek && (
               <div className="dashboard__weekNav" role="group" aria-label="Browse weeks">
-                <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                <button type="button" className="dashboard__btn"
                   disabled={scheduleLoading || Number(weekValue) <= 1}
                   aria-label="Previous week" title="Previous week" onClick={() => stepWeek(-1)}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18" /></svg>
                 </button>
-                <button type="button" className="dashboard__btn dashboard__btn--ghost"
+                <button type="button" className="dashboard__btn"
                   disabled={scheduleLoading || Number(weekValue) >= MAX_WEEK}
                   aria-label="Next week" title="Next week" onClick={() => stepWeek(1)}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18" /></svg>
@@ -279,22 +285,21 @@ export default function Dashboard({
           </div>
 
           <div className="dashboard__tools">
-            <button type="button" className="dashboard__btn dashboard__btn--ghost"
-              ref={pickerButton} disabled={scheduleLoading} aria-expanded={pickerOpen}
-              aria-controls="week-picker" onClick={() => setPickerOpen(!pickerOpen)}>
-              Jump to week
-            </button>
             <button
               type="button"
-              className="dashboard__btn dashboard__btn--ghost"
+              className="dashboard__btn dashboard__utility"
               aria-label="Upcoming games" onClick={loadNextSlate}
               disabled={scheduleLoading}
             >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M7 3v4m10-4v4M3 10h18m-13 5h3" />
+              </svg>
               Upcoming
             </button>
 
             {canStepWeek && safeGames.length > 0 && (
-              <button type="button" className="dashboard__btn dashboard__btn--ghost"
+              <button type="button" className="dashboard__btn dashboard__utility"
                 aria-label="Copy week link" title="Copy week link" onClick={copySlate} disabled={scheduleLoading}>
                 <svg aria-hidden="true" viewBox="0 0 24 24">
                   <path d="M10 13a4 4 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4.25 4.25 0 0 0 6 6l2-2" />
