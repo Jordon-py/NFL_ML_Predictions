@@ -99,3 +99,14 @@ it('handles damaged records, quota errors and removal from another tab without o
   act(() => window.dispatchEvent(new StorageEvent('storage', { key: PROFILE_PREFIX + a.id })));
   expect(result.current.isAuthenticated).toBe(false);
 });
+
+it('stores only the selected club and public profile fields on this browser', () => {
+  const { result } = renderHook(useAuthSession);
+  const fan = { ...name('Vegas'), team: 'LV', realName: 'Private Person' };
+  const { profile } = run(() => result.current.addProfile(fan));
+  expect(readProfile(profile.id).team).toBe('LV');
+  expect(JSON.stringify(localStorage)).not.toContain(fan.realName);
+  expect(run(() => result.current.editProfile({ ...fan, name: 'White Power' })).ok).toBe(false);
+  expect(run(() => result.current.editProfile({ ...fan, team: null })).ok).toBe(true);
+  expect(readProfile(profile.id).team).toBeNull();
+});

@@ -1,3 +1,6 @@
+import { cleanName, displayError, NAME_LIMIT } from './identity';
+import { isTeam } from './teams';
+export { cleanName, NAME_LIMIT } from './identity';
 import { hasPick } from './personalScores';
 import { kickoffTime } from './matchupDisplay';
 import { buildMatchupKey } from './gameUtils';
@@ -10,11 +13,6 @@ export const OLD_SESSION = 'nfl_predict_local_session_v1';
 export const COLORS = {
   Sky: '#83d6ff', Mint: '#62edc2', Gold: '#ffce76', Coral: '#ff9186', Lilac: '#c7afff',
 };
-export const NAME_LIMIT = 28;
-
-export function cleanName(name) {
-  return typeof name === 'string' ? name.normalize('NFKC').replace(/\s+/gu, ' ').trim() : '';
-}
 
 function checkWeek(value) {
   return Number.isInteger(value?.season) && value.season >= 1990 && value.season <= 2100
@@ -67,7 +65,7 @@ export function readProfile(id) {
   const name = cleanName(data?.name);
   if (!name || name.length > NAME_LIMIT || data.id !== id || !Array.isArray(data.history)
       || !Object.hasOwn(COLORS, data.color)) throw new Error('Unreadable profile');
-  return { id, name, color: data.color, history: savedRows(data.history),
+  return { id, name, color: data.color, team: isTeam(data.team) ? data.team : null, history: savedRows(data.history),
     slate: checkWeek(data.slate) ? data.slate : null,
     lastUsed: Number.isFinite(data.lastUsed) ? data.lastUsed : 0 };
 }
@@ -96,14 +94,16 @@ export function readDirectory() {
   return { profiles, warning, hasLegacy };
 }
 
-export function validateProfile({ name, color }, id) {
+export function validateProfile({ name, color, team = null }, id) {
   const value = cleanName(name);
-  if (!value || value.length > NAME_LIMIT) throw new Error('Enter a name of 1 to 28 characters.');
+  const error = displayError(value);
+  if (error) throw Error(error);
+  if (team !== null && !isTeam(team)) throw Error('Choose an NFL team.');
   if (!Object.hasOwn(COLORS, color)) throw new Error('Choose a profile color.');
   if (readDirectory().profiles.some((p) => p.id !== id && p.name.toLowerCase() === value.toLowerCase())) {
     throw new Error('That name is already in use. Open the saved profile or choose a different name.');
   }
-  return { name: value, color };
+  return { name: value, color, team };
 }
 
 export function writeProfile(profile) {

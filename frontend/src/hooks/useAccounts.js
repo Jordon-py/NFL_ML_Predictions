@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sameForecast } from '../utils/personalScores';
 import { useAuthSession } from './useAuthSession';
-import { cleanName, COLORS, NAME_LIMIT, withResults } from '../utils/localProfiles';
+import { displayError, respectful } from '../utils/identity';
+import { isTeam } from '../utils/teams';
+import { cleanName, COLORS, withResults } from '../utils/localProfiles';
 import { buildMatchupKey } from '../utils/gameUtils';
 
 const loadNeon = () => import('../api/neonAccounts');
@@ -17,12 +19,14 @@ export function useAccounts(api = loadNeon) {
   const [warning, warn] = useState('');
   const revision = useRef(0);
   const channel = useRef(null);
+  const pendingOwner = useRef(null);
   const id = user?.id;
   const generation = user?.generation;
   const same = useCallback(p => !!p && p.id === id && p.generation === generation, [id, generation]);
 
   const leave = useCallback(() => {
     revision.current++;
+    pendingOwner.current = null;
     try { sessionStorage.removeItem(key); } catch { /* UI still signs out. */ }
     setUser(null);
     setLoading(false);
@@ -36,6 +40,7 @@ export function useAccounts(api = loadNeon) {
     try {
       const next = await (await api()).loadAccount(expected);
       if (request !== revision.current) return;
+      if (!next) { leave(); return; }
       setUser(next);
       warn('');
     } catch {
@@ -51,26 +56,36 @@ export function useAccounts(api = loadNeon) {
     refresh();
     if (typeof BroadcastChannel !== 'undefined') {
       channel.current = new BroadcastChannel(key);
-      channel.current.onmessage = () => { if (owner()) leave(); };
+      channel.current.onmessage = () => { if (owner() || pendingOwner.current) leave(); };
     }
     return () => { revision.current++; channel.current?.close(); };
   }, [refresh, leave]);
 
+  async function openVerified(registration) {
+    const verified = pendingOwner.current;
+    if (!verified) throw Error('Sign in again');
+    const profile = await (await api()).loadAccount(verified, registration);
+    if (pendingOwner.current !== verified) throw Error('Session changed');
+    if (!profile) return { needsProfile: true };
+    sessionStorage.setItem(key, verified);
+    pendingOwner.current = null;
+    device.signOut();
+    setUser(profile);
+    warn('');
+    return profile;
+  }
+
   async function enter(email, code) {
     const service = await api();
-    const verified = await service.verify(email, code);
+    pendingOwner.current = await service.verify(email, code);
     channel.current?.postMessage('session changed');
-    sessionStorage.setItem(key, verified);
-    try {
-      const profile = await service.loadAccount(verified);
-      device.signOut();
-      setUser(profile);
-      warn('');
-      return profile;
-    } catch {
-      warn('Email verified. Reload to retry loading your saved profile.');
-      throw Error('Profile unavailable');
-    }
+    return openVerified();
+  }
+
+  async function cancelSignup() {
+    if (!pendingOwner.current) return;
+    await (await api()).logout();
+    pendingOwner.current = null;
   }
 
   const update = useCallback(async (patch, changes) => {
@@ -80,7 +95,8 @@ export function useAccounts(api = loadNeon) {
       setUser(p => same(p) ? { ...p, ...changes } : p);
       warn('');
       return { ok: true };
-    } catch {
+    } catch (error) {
+      if (error?.code === '23514' && patch.name) return { ok: false, message: respectful };
       return { ok: false, message: 'Changes could not sync. Reload before trying again.' };
     }
   }, [id, generation, same, api]);
@@ -121,7 +137,8 @@ export function useAccounts(api = loadNeon) {
   }, [same]);
 
   if (!user) return { ...device, loading, warning: warning || device.warning,
-    cloudAccess: device.user ? null : { requestCode: async email => (await api()).send(email), enter } };
+    cloudAccess: device.user ? null : { requestCode: async email => (await api()).send(email), enter,
+      register: openVerified, cancelSignup } };
 
   return { cloud: true, user, userId: 'neon:' + id, isAuthenticated: true, warning, refresh,
     saveWeek, saveForecast, savePick, applyResults,
@@ -130,12 +147,15 @@ export function useAccounts(api = loadNeon) {
       channel.current?.postMessage('signed out');
       api().then(service => service.logout()).catch(() => warn('Signed out here. Server sign-out failed. Close this browser on shared devices.'));
     },
-    editProfile({ name, color }) {
+    editProfile({ name, color, team = user.team ?? null }) {
       name = cleanName(name);
-      if (!name || name.length > NAME_LIMIT || !Object.hasOwn(COLORS, color)) {
+      const error = displayError(name);
+      if (error) return { ok: false, message: error };
+      if (team !== null && !isTeam(team)) return { ok: false, message: 'Choose an NFL team.' };
+      if (!Object.hasOwn(COLORS, color)) {
         return { ok: false, message: 'Choose a display name and profile color.' };
       }
-      return update({ name, color }, { name, color });
+      return update({ name, color, favorite_team: team }, { name, color, team });
     },
     clearHistory() {
       const generation = crypto.randomUUID();

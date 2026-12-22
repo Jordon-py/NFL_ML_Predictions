@@ -39,10 +39,6 @@ html:has(.navBar) { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); }
   font: 600 .9rem/1.25 var(--font-sans);
   transition: background-color .16s, color .16s;
 }
-.navBar__link[aria-current="page"] {
-  color: var(--mint);
-  background: #13332f;
-}
 .navBar__status { font: 550 .8rem/1.35 var(--font-sans); color: var(--mist); margin-right: .55rem; }
 .navBar__dot {
   width: .46rem;
@@ -112,22 +108,42 @@ html:has(.navBar) { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); }
   }
   .navBar__link span { max-width: 100%; }
   .navBar__link svg { width: 21px; height: 21px; }
-  .navBar__link[aria-current="page"] { background: linear-gradient(#13332f90, transparent); }
-  .navBar__link[aria-current="page"]::before {
-    content: "";
-    position: absolute;
-    top: -5px;
-    width: 2rem;
-    height: 3px;
-    background: var(--mint);
-    border-radius: 1rem;
-  }
   .navBar__link:focus-visible { outline-offset: -3px; }
-  .navBar__signOut { margin-right: -.42rem; }
 }
 @media (max-width: 860px) and (min-width: 440px) {
   .navBar__health { position: static; clip-path: none; width: auto; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .navBar__link { transition: none; }
+}
+
+/* Reflect the fan's colors around the active tab without recoloring its text. */
+.navBar__link[aria-current="page"] {
+  position: relative;
+  isolation: isolate;
+  color: #dcfff6;
+  background: linear-gradient(180deg, #112331, #0c1c28);
+}
+.navBar__link[aria-current="page"]::after {
+  --glint: color-mix(in srgb, var(--fan-light) 62%, #d6ffff);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 5%, var(--glint) 43%, #f0ffff 50%, var(--glint) 57%, transparent 95%) 50% 100% / 100% 2px no-repeat,
+    radial-gradient(ellipse 65% 72% at 50% 115%, color-mix(in srgb, var(--fan-light) 54%, transparent), transparent);
+}
+.navBar__link[aria-current="page"] svg { color: #a7ffeb; }
+@media (max-width: 860px) {
+  .navBar__link[aria-current="page"]::after { transform: scaleY(-1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .navBar__link[aria-current="page"]::after { animation: tab-light .42s ease-out; }
+  @keyframes tab-light {
+    from { opacity: .5; background-size: 5% 2px, auto; }
+    to { opacity: 1; background-size: 100% 2px, auto; }
+  }
 }

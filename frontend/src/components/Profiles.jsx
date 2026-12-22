@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { COLORS, NAME_LIMIT, cleanName, profileDestination } from '../utils/localProfiles';
+import TeamPicker, { TeamLogo } from './TeamPicker';
+import { isTeam, teamAccent, teamInfo } from '../utils/teams';
 import './Profiles.css';
 
-export function ProfileBadge({ name, color }) {
+export function ProfileBadge({ name, color, team }) {
+  if (isTeam(team)) return <span className="profile-badge profile-club" data-code={team} aria-hidden="true"
+    style={{ '--club': teamAccent(team) }} title={teamInfo(team).name}>
+    <TeamLogo key={team} code={team} badge />
+  </span>;
   const initials = cleanName(name).split(' ').slice(0, 2).map((part) => [...part][0]).join('').toUpperCase();
   return <span aria-hidden="true" className="profile-badge" style={{ '--badge': COLORS[color] || COLORS.Sky }}>
     {initials || <svg viewBox="0 0 32 32" width="28" fill="none" stroke="currentColor" strokeWidth="2.6">
@@ -14,6 +20,8 @@ export function ProfileBadge({ name, color }) {
 
 export function ProfileForm({ profile, onSubmit, onCancel, hasLegacy, action }) {
   const [name, setName] = useState(profile?.name || '');
+  const [team, setTeam] = useState(profile?.team ?? null);
+  const [choosing, setChoosing] = useState(false);
   const [color, setColor] = useState(profile?.color || 'Sky');
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
@@ -21,7 +29,7 @@ export function ProfileForm({ profile, onSubmit, onCancel, hasLegacy, action }) 
 
   function submit(event) {
     event.preventDefault();
-    const result = onSubmit({ name, color }, recover ? email : '');
+    const result = onSubmit({ name, color, team }, recover ? email : '');
     if (result?.then) result.then(reply => setError(reply.ok ? '' : reply.message));
     else setError(result.ok ? '' : result.message);
   }
@@ -30,13 +38,18 @@ export function ProfileForm({ profile, onSubmit, onCancel, hasLegacy, action }) 
     <form className="profile-form" onSubmit={submit} onChange={() => setError('')}
       onKeyDown={(event) => { if (event.key === 'Escape') onCancel?.(); }}>
       <div className="profile-identity">
-        <ProfileBadge name={name} color={color} />
+        <ProfileBadge name={name} color={color} team={team} />
         <label>Display name
           <input type="text" value={name} autoComplete="off" maxLength={NAME_LIMIT}
             required onChange={(event) => setName(event.target.value)} placeholder="Your name or nickname" />
         </label>
       </div>
-      <fieldset>
+      <details className="club-options" onToggle={e => setChoosing(e.currentTarget.open)}>
+        <summary>Favorite team &nbsp; <strong>{teamInfo(team)?.name || 'Choose a team'}</strong></summary>
+        {choosing && <TeamPicker team={team} onChange={setTeam} />}
+        {team && <button type="button" className="profile-link" onClick={() => setTeam(null)}>Use initials instead</button>}
+      </details>
+      {!team && <fieldset>
         <legend>Profile color</legend>
         <div className="profile-palette">
           {Object.entries(COLORS).map(([key, value]) => (
@@ -47,7 +60,7 @@ export function ProfileForm({ profile, onSubmit, onCancel, hasLegacy, action }) 
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       {hasLegacy && !profile && <div>
         <button className="profile-link" type="button" aria-expanded={recover}
           onClick={() => { setRecover(!recover); setEmail(''); setError(''); }}>
@@ -83,7 +96,7 @@ export function ProfilePicker({ session, destination, account = false }) {
     <section className="profile-panel" aria-labelledby="profile-picker-title">
       <h2 id="profile-picker-title">{creating ? 'Create your profile' : account ? 'Switch profiles' : 'Who’s picking?'}</h2>
       {creating ? <>
-        <p>Choose a name and color. No email or password needed.</p>
+        <p>Choose a display name and an optional team. No email or password needed.</p>
         <ProfileForm hasLegacy={session.hasLegacy}
           onSubmit={(fields, email) => enter(session.addProfile(fields, email))}
           onCancel={account || choices.length ? () => { setAdding(false); setError(''); } : null}
