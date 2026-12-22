@@ -59,6 +59,7 @@
 }
 
 :root[data-fan-mode] {
+  --arrival: .8s;
   --mint: var(--accent);
   --c-brand-1: var(--accent);
   --c-text-on-dark: var(--ink);
@@ -84,6 +85,11 @@
   --button-edge: inset 0 1px 0 #ffffff7a, inset 0 -1px 1px #0002,
     0 5px 14px -6px color-mix(in srgb, var(--fan-glow) 75%, transparent);
   --streak: linear-gradient(102deg, var(--fan-base), var(--fan-glow) 43%, var(--fan-trim));
+  /* Keep the reflected light in the club palette, including silver and black teams. */
+  --pearl: color-mix(in oklab, var(--fan-bright) 56%, white);
+  --edge-color: color-mix(in oklab, var(--fan-trim) 52%, var(--pearl));
+  --shimmer: linear-gradient(100deg, transparent 38%, var(--wash) 43%, var(--fan-glow) 47%,
+    var(--pearl) 49.5%, #fff 50%, var(--edge-color) 51.5%, var(--tide) 55%, transparent 61%);
   --frost: blur(12px) saturate(1.22);
   --optic: blur(21px) saturate(1.42);
 }
@@ -96,7 +102,8 @@
   /* A fixed pair of curved light bands makes the glass change as the page scrolls. */
   background:
     radial-gradient(ellipse 105% 82% at 2% -39%, transparent 71%, var(--wash) 92%,
-      var(--facet) 97%, var(--caustic) 97.25%, var(--wash) 98%, transparent 104%),
+      var(--facet) 96%, color-mix(in srgb, var(--pearl) 54%, transparent) 97%,
+      var(--caustic) 97.25%, var(--wash) 98%, transparent 104%),
     radial-gradient(ellipse 100% 82% at 108% 120%, transparent 68%, var(--tide) 88%,
       var(--haze) 96%, var(--caustic) 96.25%, var(--wash) 97%, transparent 106%),
     radial-gradient(ellipse 64% 84% at 0 6%, color-mix(in srgb, var(--cast) var(--beam), transparent), transparent 84%),
@@ -115,8 +122,9 @@
   box-shadow: 0 3px 22px -10px var(--shade), inset 0 -1px var(--rim);
 }
 [data-fan-mode] .navBar::after {
-  content: ''; position: absolute; inset: auto 0 -1px; height: 2px;
-  background: var(--streak); mask-image: linear-gradient(90deg, transparent, #000 18%, #0007 53%, #000 75%, transparent);
+  content: ''; position: absolute; inset: auto 0 -1px; height: 2px; pointer-events: none;
+  background: var(--shimmer) 0 0 / 300% 100% no-repeat, var(--streak);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000a 53%, #000 75%, transparent);
 }
 [data-fan-mode] .navBar .predict-brand img { display: none; }
 [data-fan-mode] .navBar .predict-brand::before {
@@ -188,13 +196,14 @@
   [data-fan-mode] :is(.dashboard__hero,.game-card)::after {
     content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
     padding: 1.5px; opacity: .64;
-    background: linear-gradient(121deg, #fff, transparent 15% 32%, var(--caustic) 46%, transparent 63% 77%, #fffd);
+    background: var(--shimmer) 0 0 / 300% 100% no-repeat,
+      linear-gradient(121deg, #fff, var(--pearl) 4%, transparent 15% 32%, var(--caustic) 46%,
+        transparent 63% 77%, var(--edge-color) 94%, #fffd);
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
   }
 }
 .team-light {
-  --arrival: 2.5s;
   position: absolute; z-index: -1; inset: 0; height: min(100%, 10rem); overflow: hidden;
   border-radius: inherit; pointer-events: none;
   background:
@@ -224,8 +233,8 @@
 }
 .team-light__crest::after {
   content: ""; position: absolute; width: 109%; aspect-ratio: 1; border-radius: 50%;
-  background: conic-gradient(from 30deg, #fff, #ffffff08 13%, transparent 19%, #fff 32%, transparent 46%,
-    #fff9 57%, transparent 70%, #fff 81%, transparent 94%, #fff);
+  background: conic-gradient(from 30deg, #fff, var(--pearl) 4%, transparent 16%, var(--edge-color) 29%,
+    #fff 32%, transparent 46%, #fff9 57%, transparent 70%, var(--pearl) 78%, #fff 81%, transparent 94%, #fff);
   mask-image: radial-gradient(closest-side, transparent 90%, #000 97%, #0008);
 }
 .team-light__crest img {
@@ -234,15 +243,26 @@
 }
 .team-light__crest .team-code { position: relative; background: var(--solid); color: var(--ink); border-radius: 8px; padding: .18em; font: 400 clamp(.9rem, 2.1vw, 1.65rem)/1.3 var(--font-score); }
 @media (prefers-reduced-motion: no-preference) {
+  /* Move only the narrow reflection. The underlying glass and lettering stay still. */
+  @keyframes team-sheen {
+    from { background-position: 100% 0, 0 0; }
+    to { background-position: 0 0, 0 0; }
+  }
+  [data-fan-mode] .navBar::after { animation: team-sheen 2.2s ease-in-out; }
+  [data-fan-mode] .dashboard__hero::after { animation: team-sheen var(--arrival) ease-out; }
+  [data-fan-mode] .game-card:focus-within::after { animation: team-sheen 1.1s ease-in-out; }
+  @media (hover: hover) and (pointer: fine) {
+    [data-fan-mode] .game-card:hover::after { animation: team-sheen 1.1s ease-in-out; }
+  }
   /* A single pass. Keep logo and controls still, even while the glass resolves. */
   .team-light__ribbon { animation: ribbon-in var(--arrival) cubic-bezier(.28,.6,.34,1); }
   .team-light__crest::after { animation: crest-light var(--arrival) ease-in-out; }
   .team-light__trace { animation: trace-light var(--arrival) cubic-bezier(.35,.1,.46,.97); }
   @keyframes ribbon-in {
-    from { transform: translateX(-12%) scaleY(.55); opacity: .12; }
-    65% { transform: translateX(-2%) scaleY(1.06); opacity: .95; }
+    from { transform: translateX(-5%) scaleY(.78); opacity: .24; }
+    65% { transform: translateX(-.7%) scaleY(1.025); opacity: .95; }
   }
-  @keyframes crest-light { from { transform: rotate(-200deg); opacity: .2; } }
+  @keyframes crest-light { from { transform: rotate(-65deg); opacity: .3; } }
   @keyframes trace-light {
     from { stroke-dashoffset: .22; }
     to { stroke-dashoffset: -1; }
@@ -487,6 +507,7 @@
   }
   [data-fan-mode] :is(.team-light__ribbon,.team-light__trace), [data-fan-mode] .team-light__crest::after { animation: none; }
   [data-fan-mode] .team-light__ribbon { opacity: .4; }
+  [data-fan-mode] .navBar::after { animation: none; }
   [data-fan-mode] :is(.dashboard__hero,.game-card)::after { display: none; }
   [data-fan-mode] .app-container::before { display: none; }
   [data-fan-mode] .team-light__crest::before { background: var(--solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
