@@ -4,6 +4,8 @@ import HistoryChart from './HistoryChart.jsx';
 import NavBar from './NavBar/NavBar.jsx';
 
 export default function HistoryPage({
+  schedule,
+  teamMeta,
   authSession,
   onSignOut,
   history = [],
@@ -100,14 +102,14 @@ export default function HistoryPage({
         )}
         {historyStatus === "loading" && <p className="history-controls" role="status">Loading saved predictions…</p>}
         {(safeHistory.length > 0 || historyStatus === "ready") && (
-          <HistoryChart history={safeHistory} summary={historySummary} />
+          <HistoryChart history={safeHistory} summary={historySummary} schedule={schedule} teamMeta={teamMeta} onSavePick={authSession?.savePick} />
         )}
         {safeCount > 0 && historyStatus === "ready" && typeof onClearHistory === 'function' && (
           <section className="history-controls" aria-label="Manage prediction history">
             {confirmClear ? (
               <>
                 <div className="history-controls__copy">
-                  <strong>Clear saved predictions?</strong>
+                  <strong>Clear saved predictions and your score picks?</strong>
                   <span>{authSession?.local ? 'This removes the saved forecasts for this profile in this browser.'
                     : 'This removes server-backed history for this profile and can’t be undone.'}</span>
                 </div>

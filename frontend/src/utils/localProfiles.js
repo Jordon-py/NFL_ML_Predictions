@@ -1,3 +1,5 @@
+import { hasPick } from './personalScores';
+import { kickoffTime } from './matchupDisplay';
 import { buildMatchupKey } from './gameUtils';
 import { MAX_HISTORY_ENTRIES, PREDICTION_HISTORY_KEY } from './predictionContextUtils';
 import { MAX_WEEK, slatePath } from './slateLinks';
@@ -37,13 +39,25 @@ export function savedForecast(entry) {
     'point_diff', 'final_home_score', 'final_away_score']) {
     if (Number.isFinite(entry[key])) saved[key] = entry[key];
   }
+  if (['pregame', 'replay'].includes(entry.kind)) saved.kind = entry.kind;
+  const start = kickoffTime(entry.kickoff);
+  if (start != null) saved.kickoff = new Date(start).toISOString();
+  if (hasPick(entry)) {
+    saved.pick_away = entry.pick_away;
+    saved.pick_home = entry.pick_home;
+  }
   if (typeof entry.expert_reasoning === 'string') saved.expert_reasoning = entry.expert_reasoning.slice(0, 1500);
   if (typeof entry.score_updated_at === 'string') saved.score_updated_at = entry.score_updated_at;
   return saved;
 }
 
+// Keep personal scorelines even after the rolling forecast cache fills.
+export function limitHistory(rows) {
+  return rows.filter((entry, i) => i < MAX_HISTORY_ENTRIES || hasPick(entry));
+}
+
 function savedRows(rows) {
-  return rows.slice(0, MAX_HISTORY_ENTRIES).map(savedForecast).filter(Boolean);
+  return limitHistory(rows.map(savedForecast).filter(Boolean));
 }
 
 export function readProfile(id) {

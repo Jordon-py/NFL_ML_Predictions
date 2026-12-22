@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { forgetGameStars } from './useGameStars';
-import { MAX_HISTORY_ENTRIES, PREDICTION_HISTORY_KEY } from '../utils/predictionContextUtils';
+import { canPick, hasPick, sameForecast } from '../utils/personalScores';
+import { buildMatchupKey } from '../utils/gameUtils';
+import { PREDICTION_HISTORY_KEY } from '../utils/predictionContextUtils';
 import {
   ACTIVE_PROFILE, OLD_SESSION, PROFILE_PREFIX, createProfile, readDirectory, readProfile,
-  savedForecast, validateProfile, withResults, writeProfile,
+  savedForecast, limitHistory, validateProfile, withResults, writeProfile,
 } from '../utils/localProfiles';
 
 function failure(error) {
@@ -110,9 +112,27 @@ export function useAuthSession() {
   const saveForecast = useCallback((entry) => {
     const row = savedForecast(entry);
     if (!row) return { ok: false, message: 'The forecast could not be saved.' };
-    return update((p) => ({ ...p, history: [{ ...row, ts: new Date().toISOString() }, ...p.history]
-      .slice(0, MAX_HISTORY_ENTRIES) }));
+    let saved;
+    const result = update(p => {
+      // Match the account's first forecast per game. Resetting a card keeps its pick.
+      saved = p.history.find(item => (item.kind === row.kind || (!item.kind && row.kind === 'pregame'))
+        && buildMatchupKey(item) === buildMatchupKey(row));
+      if (saved) return p;
+      saved = { ...row, ts: new Date().toISOString() };
+      return { ...p, history: limitHistory([saved, ...p.history]) };
+    });
+    return result.ok ? { ...result, saved } : result;
   }, [update]);
+
+  const savePick = useCallback((game, scores) => update(profile => {
+    const item = profile.history.find(row => sameForecast(row, game));
+    if (!item || !hasPick(scores) || !canPick({ ...item, kickoff: item.kickoff ?? game.kickoff })) {
+      throw Error('Pick unavailable. Check kickoff and refresh History.');
+    }
+    const history = profile.history.map(row => row === item
+      ? { ...row, pick_away: scores.pick_away, pick_home: scores.pick_home } : row);
+    return { ...profile, history };
+  }), [update]);
   const applyResults = useCallback((rows) => update((p) => withResults(p, rows)), [update]);
 
   function removeProfile() {
@@ -129,7 +149,7 @@ export function useAuthSession() {
   return {
     ...directory, user, userId: user?.id ?? null, isAuthenticated: !!user, local: true,
     warning: notice || directory.warning, signOut, addProfile, openProfile, removeProfile,
-    saveWeek, saveForecast, applyResults,
+    saveWeek, saveForecast, savePick, applyResults,
     editProfile: (fields) => update((p) => ({ ...p, ...validateProfile(fields, p.id) })),
     clearHistory: () => update((p) => ({ ...p, history: [] })),
   };

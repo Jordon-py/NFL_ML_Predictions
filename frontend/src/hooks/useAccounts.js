@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sameForecast } from '../utils/personalScores';
 import { useAuthSession } from './useAuthSession';
 import { cleanName, COLORS, NAME_LIMIT, withResults } from '../utils/localProfiles';
 import { buildMatchupKey } from '../utils/gameUtils';
@@ -102,6 +103,18 @@ export function useAccounts(api = loadNeon) {
     }
   }
 
+  async function savePick(game, scores) {
+    try {
+      const pair = await (await api()).savePick({ id, generation }, game, scores);
+      revision.current++;
+      setUser(p => same(p) ? { ...p, history: p.history.map(row =>
+        sameForecast(row, game) ? { ...row, ...pair } : row) } : p);
+      return { ok: true };
+    } catch {
+      return { ok: false, message: 'Couldn’t sync this pick. Check your connection and retry before kickoff.' };
+    }
+  }
+
   const applyResults = useCallback(scores => {
     setUser(p => same(p) ? withResults(p, scores) : p);
     return { ok: true };
@@ -111,7 +124,7 @@ export function useAccounts(api = loadNeon) {
     cloudAccess: device.user ? null : { requestCode: async email => (await api()).send(email), enter } };
 
   return { cloud: true, user, userId: 'neon:' + id, isAuthenticated: true, warning, refresh,
-    saveWeek, saveForecast, applyResults,
+    saveWeek, saveForecast, savePick, applyResults,
     signOut() {
       leave();
       channel.current?.postMessage('signed out');
