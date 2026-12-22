@@ -73,3 +73,21 @@ The refit requires 4,571 games (208 in 2026), 1,869 prior errors, and strict 24-
 The release uses a checksum-verified portable scorer for new games after Week 14. Its scores, calibrated probability and 80% total interval are computed together. The interval is in `explanation_fields.matchup.total_interval_80` on a prediction. Missing timely prices activate team estimates. Missing QB identities contribute zero. Insufficient history, checksum failure or a feed outage can fall back to older models. The release leaves existing saved picks and base pipelines intact.
 
 Verify `GET /status/release`, `GET /status/models` (matchup_scorer), and `GET /schedule/forecasts?season=2026&week=16` (prediction_source). The release marker is `nfl-2026-12-21-w14-v3`. Set `NFL_MATCHUP_SCORES=v2` to return to the prior scorer. Setting it to `0` disables the matchup layer. The rollout is operator-directed. Independent evidence of an accuracy gain is still pending.
+
+## Matchup-v4 follow-up
+
+The combined Week 14 scorer remains the parent. V4 is enabled for eligible matchups starting in 2026 Week 16. The new fit consumes only the 1,869 out-of-fold predictions that passed the earlier outcome lag through Week 14. The existing validation archive and the new release evidence folder must be extracted next to the repository. From the same Python environment as above, use a new destination.
+
+```bash
+python -m backend.research.forward_lab.contextual ../lab ../v4/source ../recheck-v4
+cmp ../recheck-v4/matchup_scores_v4.json backend/models/matchup_scores_v4.json
+```
+
+1. Context-dependent temperature scaling uses the team-only total and the gap between the team-only and blended margin. A logistic loss with an L2 penalty of 60 learns two coefficients from 1,853 prior decisive games with a timely spread. Equal-weight logit pooling with the parent keeps the correction conservative. A missing timely spread preserves the parent probability. Positive scaling preserves the winner.
+2. Score retrieval groups earlier total errors by the absolute projected margin in quarter-point cells. A Gaussian kernel with a five-point bandwidth combines the cell sums and counts. A prior of 300 zero-error games shrinks corrections where evidence is thin. Each team gets half the learned adjustment. Predicted margins and the independently evaluated v3 interval endpoints stay unchanged. There are no extra model downloads or inference services.
+
+These are numerical adaptations of [adaptive temperature scaling](https://aclanthology.org/2024.emnlp-main.1007/) and [retrieval-augmented forecasting](https://proceedings.mlr.press/v300/tire26a.html). Neither requires an LLM to rewrite a numeric forecast. See also [Tan et al.](https://papers.neurips.cc/paper_files/paper/2024/hash/6ed5bf446f59e2c6646d23058c86424b-Abstract-Conference.html).
+
+The retrospective study compared each component, a global shift, a global temperature and an unpooled calibration fit. The 2026 Week 2 replication found small improvements in team MAE and Brier. Ten-bin calibration error increased and no picked winners changed. The smaller 2023–25 historical team error came with a slight increase in total MAE. These were exploratory comparisons, and their paired week intervals include no gain. Sunday input sensitivity reuses the same games. Week 15 was examined separately using the frozen Week 14 model before joining all 16 final outcomes. All earlier forecast locks are preserved.
+
+The public model status exposes both digests and the number of supporting observations. A missing v4 artifact falls back to v3. To explicitly restore the prior version, set `NFL_MATCHUP_SCORES=v3`. The existing v2 and base rollback modes remain available. The release verification checks the parent, both contextual models and all 16 Week 16 forecast sources before the opener.

@@ -10,7 +10,7 @@ from time import monotonic
 import httpx
 import pandas as pd
 
-from backend.services import forward_matchup, profile_scores
+from backend.services import contextual_matchup, forward_matchup, profile_scores
 from backend.services.matchup_scores import (
     KEY, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
 )
@@ -46,11 +46,21 @@ def scorer_status():
         return {"configured": PREVIOUS if mode == "v1" else VERSION, "forward_enabled": False}
     try:
         model = forward_matchup.parameters()
-        return {"configured": model["version"], "forward_enabled": True,
+        status = {"configured": model["version"], "forward_enabled": True,
                 "training_season": model["season"], "through_week": model["through_week"],
                 "fit_games": model["fit_games"], "sha256": forward_matchup.EXPECTED}
     except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
         return {"configured": VERSION, "forward_enabled": False, "forward_error": "artifact unavailable"}
+
+    if mode == "v3":
+        return status
+    try:
+        correction = contextual_matchup.parameters()
+        return dict(status, configured=correction["version"], sha256=contextual_matchup.EXPECTED,
+                    parent_sha256=forward_matchup.EXPECTED, retrieval_games=correction["games"],
+                    calibration_games=correction["calibrated"])
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+        return dict(status, contextual_error="artifact unavailable")
 
 
 def current_rows():
@@ -83,6 +93,11 @@ async def adjust(season, week, home, away, base_home, base_away):
         mode = os.getenv("NFL_MATCHUP_SCORES", "1").lower()
         if (mode not in {"v1", "v2"} and row["prior_available"] and "forward" in row
                 and (season, week) > forward_matchup.THROUGH):
+            if mode != "v3" and (season, week) >= contextual_matchup.FIRST_GAME:
+                try:
+                    return contextual_matchup.project(row, base_home, base_away)
+                except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+                    logging.warning("[Matchup] Contextual estimate unavailable. Using v3.", exc_info=True)
             try:
                 return forward_matchup.project(row, base_home, base_away)
             except (OSError, ValueError, TypeError, KeyError, ArithmeticError):

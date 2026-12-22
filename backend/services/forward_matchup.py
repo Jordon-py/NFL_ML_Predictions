@@ -107,15 +107,16 @@ def membership(row, gate):
     return probs, max(0., min(1., certainty))
 
 
-def project(row, base_home, base_away):
+def project_with_team(row, base_home, base_away):
     model = parameters()
     context = row["forward"]
     probs, certainty = membership(row, model["gate"])
     legacy = BASE_SHARE * (1 - UPDATE_RATE) ** row["prior_depth"]
-    values, shares = {}, {}
+    values, shares, inputs = {}, {}, {}
     for name, base in (("total", base_home + base_away), ("margin", base_home - base_away)):
         head = model[name]
         team = head["intercept"] + sum(row[k]*v for k,v in head["weights"].items())
+        inputs[name] = legacy * base + (1 - legacy) * team
         reference = row.get(name + "_line") if context["timely"] else None
         share = min(1 - legacy, head["blend"]) if pd.notna(reference) else 0.
         shares[name] = share
@@ -136,4 +137,8 @@ def project(row, base_home, base_away):
         "spread_line_share": round(shares["margin"], 6), "pregame_qb_pair": context["qb_pair_known"],
         "total_interval_80": [t + v for v in model["interval80"]],
     }
-    return (t+m)/2, (t-m)/2, probability, details
+    return ((t+m)/2, (t-m)/2, probability, details), inputs
+
+
+def project(row, base_home, base_away):
+    return project_with_team(row, base_home, base_away)[0]
