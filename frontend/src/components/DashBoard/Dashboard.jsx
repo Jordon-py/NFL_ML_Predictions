@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import TeamGrid from "../Card/TeamGrid.jsx";
+import TeamLight from './TeamLight';
+import { isTeam } from '../../utils/teams';
 import NavBar from "../NavBar/NavBar.jsx";
 import { predictGame } from "../../api/client.js";
 import { buildMatchupKey, buildPredictPayload, getGameWeek } from "../../utils/gameUtils.js";
@@ -261,7 +263,9 @@ export default function Dashboard({
         <section className="dashboard__hero" onKeyDown={(event) => {
           if (event.key === "Escape" && pickerOpen && !event.target.closest(".week-coach")) closePicker();
         }}>
-          <div className="dashboard__backdrop" aria-hidden="true" />
+          {authSession?.cloud && isTeam(authSession.user?.team)
+            ? <TeamLight team={authSession.user.team} />
+            : <div className="dashboard__backdrop" aria-hidden="true" />}
           <div className="dashboard__titleWrap">
             <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
             <h1 className="dashboard__title" aria-label={scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}>

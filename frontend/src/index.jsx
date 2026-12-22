@@ -34,6 +34,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 import './styles/base.css';        // ← load first
 import './styles/theme-grid.css';  // ← load second
+import './styles/fan-glass.css';
 import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/checkbox/checkbox.js';

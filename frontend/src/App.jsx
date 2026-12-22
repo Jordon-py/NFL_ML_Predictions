@@ -16,6 +16,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import FanTheme from './components/FanTheme';
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAccounts } from './hooks/useAccounts';
@@ -144,7 +145,11 @@ function ProtectedAppShell({ authSession, onSignOut }) {
     return <Navigate to="/" replace state={incoming ? { from: incoming } : null} />;
   }
 
-  return <PredictionAppRoutes key={authSession.userId + (authSession.user?.generation || '')} authSession={authSession} onSignOut={onSignOut} />;
+  return <FanTheme session={authSession}>
+    <Suspense fallback={<div role="status">Loading…</div>}>
+      <PredictionAppRoutes key={authSession.userId + (authSession.user?.generation || '')} authSession={authSession} onSignOut={onSignOut} />
+    </Suspense>
+  </FanTheme>;
 }
 
 function App() {
