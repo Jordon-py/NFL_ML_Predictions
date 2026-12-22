@@ -2,7 +2,7 @@
    Use the jersey colors for the light, and high contrast tones for type. */
 :root[data-fan-mode="light"] {
   color-scheme: light;
-  --field: #edf1f6;
+  --field: #e8eef6;
   --ink: #131821;
   --mist: #404955;
   --accent: var(--fan-deep);
@@ -15,12 +15,16 @@
   --outline: #11213836;
   --light-edge: #fff;
   --rim: #ffffffb3;
-  --film: #ffffffa6;
-  --sheet: #ffffffc9;
+  --film: #ffffff79;
+  --caustic: #ffffffc9;
+  --haze: #fff9;
+  --facet: #ffffff63;
+  --ambient: 25%;
+  --sheet: #ffffffa8;
   --solid: #f8fafc;
-  --control: #ffffffad;
-  --shade: #1727401c;
-  --reflection: #fff8;
+  --control: #ffffff75;
+  --shade: #17274035;
+  --reflection: #ffffff94;
   --pool: 20%;
   --beam: 22%;
 }
@@ -40,12 +44,16 @@
   --outline: #edf1fa40;
   --light-edge: #ffffff5c;
   --rim: #ffffff21;
-  --film: #111216db;
-  --sheet: #111216ed;
+  --film: #0a0c14a6;
+  --caustic: #ffffff4a;
+  --haze: #ffffff16;
+  --facet: #ffffff0d;
+  --ambient: 31%;
+  --sheet: #0c0d14bd;
   --solid: #131419;
-  --control: #ffffff0d;
-  --shade: #0006;
-  --reflection: #ffffff10;
+  --control: #ffffff10;
+  --shade: #0009;
+  --reflection: #ffffff21;
   --pool: 32%;
   --beam: 38%;
 }
@@ -58,21 +66,26 @@
   --c-accent: var(--accent);
   --panel: var(--solid);
   --lit: color-mix(in srgb, var(--fan-glow) 18%, var(--control));
-  --glaze: radial-gradient(ellipse 87% 48% at 24% -12%, var(--reflection), transparent 85%),
-    linear-gradient(144deg, var(--reflection), transparent 29%, transparent 76%, var(--reflection));
-  --cast: color-mix(in srgb, var(--fan-base) 80%, var(--fan-glow));
-  --pane: var(--glaze), var(--film);
-  --glass-border: color-mix(in srgb, var(--fan-glow) 15%, var(--rim));
-  --depth: inset 0 1px 0 var(--light-edge), inset 0 -1px 0 var(--rule),
-    0 10px 28px -10px var(--shade), 0 2px 6px -3px var(--shade);
-  --lens: inset 0 1px 0 var(--light-edge), inset 0 -1px 0 var(--rim),
-    inset 0 0 5px var(--reflection), 0 3px 7px -3px var(--shade);
+  --glaze: radial-gradient(ellipse 76% 54% at 22% -20%, var(--reflection), transparent 80%),
+    linear-gradient(148deg, var(--reflection), transparent 26% 70%, var(--facet));
+  --cast: color-mix(in srgb, var(--fan-base) 74%, var(--fan-glow));
+  --wash: color-mix(in srgb, var(--fan-glow) var(--ambient), transparent);
+  --tide: color-mix(in srgb, var(--fan-trim) var(--ambient), transparent);
+  --pane: radial-gradient(ellipse 76% 12px at 74% 102%, var(--haze), transparent),
+    linear-gradient(119deg, transparent 32%, var(--facet) 48%, transparent 59%), var(--glaze), var(--film);
+  --glass-border: color-mix(in srgb, var(--fan-glow) 12%, var(--rim));
+  --depth: inset 1px 1px 1px var(--light-edge), inset -1px -1px 1px var(--reflection),
+    inset 0 0 9px var(--facet), 0 1px 3px #07102b19,
+    0 14px 28px -14px var(--shade), 0 4px 9px -6px var(--shade);
+  --lens: inset 0 1px 1px var(--light-edge), inset 0 -1px 1px var(--reflection),
+    inset 1px 0 4px var(--reflection), 0 1px 2px #040d2314, 0 5px 10px -5px var(--shade);
   --button: radial-gradient(ellipse 68% 50% at 32% 0, #ffffff26, transparent 72%),
     linear-gradient(168deg, #ffffff10, transparent 36%), var(--accent);
   --button-edge: inset 0 1px 0 #ffffff7a, inset 0 -1px 1px #0002,
     0 5px 14px -6px color-mix(in srgb, var(--fan-glow) 75%, transparent);
   --streak: linear-gradient(102deg, var(--fan-base), var(--fan-glow) 43%, var(--fan-trim));
-  --optic: saturate(1.35) blur(19px);
+  --frost: blur(12px) saturate(1.22);
+  --optic: blur(21px) saturate(1.42);
 }
 
 /* The reflection is fixed in space as glass surfaces pass over it. */
@@ -80,7 +93,12 @@
 [data-fan-mode] .app-container { isolation: isolate; min-height: 100svh; }
 [data-fan-mode] .app-container::before {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  /* A fixed pair of curved light bands makes the glass change as the page scrolls. */
   background:
+    radial-gradient(ellipse 105% 82% at 2% -39%, transparent 71%, var(--wash) 92%,
+      var(--facet) 97%, var(--caustic) 97.25%, var(--wash) 98%, transparent 104%),
+    radial-gradient(ellipse 100% 82% at 108% 120%, transparent 68%, var(--tide) 88%,
+      var(--haze) 96%, var(--caustic) 96.25%, var(--wash) 97%, transparent 106%),
     radial-gradient(ellipse 64% 84% at 0 6%, color-mix(in srgb, var(--cast) var(--beam), transparent), transparent 84%),
     radial-gradient(ellipse 60% 70% at 91% 0, color-mix(in srgb, var(--fan-trim) var(--pool), transparent), transparent 83%),
     radial-gradient(ellipse 65% 45% at 98% 100%, color-mix(in srgb, var(--fan-base) var(--beam), transparent), transparent),
@@ -91,7 +109,7 @@
   border-color: var(--rule);
 }
 [data-fan-mode] .navBar {
-  background: var(--sheet);
+  background: var(--glaze), var(--sheet);
   -webkit-backdrop-filter: var(--optic);
   backdrop-filter: var(--optic);
   box-shadow: 0 3px 22px -10px var(--shade), inset 0 -1px var(--rim);
@@ -126,6 +144,11 @@
   border: 1px solid var(--rule); box-shadow: var(--lens);
 }
 .mode-switch:hover { background: var(--lit); color: var(--accent); }
+@media (hover: hover) {
+  [data-fan-mode] .navBar :is(.navBar__link:not([aria-current]),.navBar__user,.navBar__signOut):hover {
+    background: var(--glaze), var(--control); color: var(--ink); box-shadow: var(--lens);
+  }
+}
 
 @media (max-width: 1230px) {
   [data-fan-mode] .navBar__user > span:last-child { display: none; }
@@ -135,9 +158,14 @@
 }
 @media (max-width: 860px) {
   /* A backdrop filter on an ancestor would pin the bottom tabs to the header. */
-  [data-fan-mode] .navBar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--solid); }
+  [data-fan-mode] .navBar { -webkit-backdrop-filter: none; backdrop-filter: none; background: transparent; }
+  [data-fan-mode] .navBar::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--glaze), var(--sheet);
+    -webkit-backdrop-filter: var(--optic); backdrop-filter: var(--optic);
+  }
   [data-fan-mode] .navBar__links {
-    background: var(--sheet); box-shadow: 0 -4px 26px -9px var(--shade);
+    background: var(--glaze), var(--sheet); box-shadow: inset 0 1px var(--light-edge), 0 -4px 26px -9px var(--shade);
     -webkit-backdrop-filter: var(--optic); backdrop-filter: var(--optic);
   }
 }
@@ -151,10 +179,22 @@
 [data-fan-mode] .dashboard__hero {
   background:
     radial-gradient(ellipse 38% 115% at 0 100%, color-mix(in srgb, var(--fan-base) 11%, transparent), transparent),
-    linear-gradient(114deg, var(--sheet), transparent 56%, var(--sheet) 93%), var(--pane);
+    linear-gradient(112deg, var(--facet), transparent 45%, var(--facet) 93%), var(--pane);
+  -webkit-backdrop-filter: var(--optic); backdrop-filter: var(--optic);
   border-color: var(--glass-border); box-shadow: var(--depth); border-radius: 23px;
 }
+/* Only the curved rim catches the brightest highlights. Keep them off text. */
+@supports (mask-composite: exclude) {
+  [data-fan-mode] :is(.dashboard__hero,.game-card)::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    padding: 1.5px; opacity: .64;
+    background: linear-gradient(121deg, #fff, transparent 15% 32%, var(--caustic) 46%, transparent 63% 77%, #fffd);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}
 .team-light {
+  --arrival: 2.5s;
   position: absolute; z-index: -1; inset: 0; height: min(100%, 10rem); overflow: hidden;
   border-radius: inherit; pointer-events: none;
   background:
@@ -173,13 +213,20 @@
 .team-light__crest::before {
   content: ""; position: absolute; width: 109%; aspect-ratio: 1; border-radius: 50%;
   background:
-    radial-gradient(ellipse 65% 20% at 36% 3%, #ffffffa3, transparent 75%),
+    radial-gradient(circle closest-side, transparent 77%, #ffffff29 88%, #ffffff70 96%, transparent),
+    radial-gradient(ellipse 52% 19% at 33% 6%, #ffffffc7, transparent 75%),
     radial-gradient(ellipse 65% 18% at 61% 100%, #ffffff8c, transparent 76%),
     linear-gradient(125deg, #ffffff4d, #ffffff08 50%, #ffffff29);
   -webkit-backdrop-filter: blur(6px) saturate(1.6);
   backdrop-filter: blur(6px) saturate(1.6);
   box-shadow: inset 1px 1px 1px #ffffffcf, inset -1px -1px 1px #ffffff9e, inset 0 0 9px #fff5,
-    0 8px 23px -6px var(--shade), 0 0 0 1px #0001;
+    0 11px 17px -6px #02061261, 0 0 0 1px #0001;
+}
+.team-light__crest::after {
+  content: ""; position: absolute; width: 109%; aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(from 30deg, #fff, #ffffff08 13%, transparent 19%, #fff 32%, transparent 46%,
+    #fff9 57%, transparent 70%, #fff 81%, transparent 94%, #fff);
+  mask-image: radial-gradient(closest-side, transparent 90%, #000 97%, #0008);
 }
 .team-light__crest img {
   position: absolute; width: 88%; height: 88%; object-fit: contain;
@@ -187,8 +234,25 @@
 }
 .team-light__crest .team-code { position: relative; background: var(--solid); color: var(--ink); border-radius: 8px; padding: .18em; font: 400 clamp(.9rem, 2.1vw, 1.65rem)/1.3 var(--font-score); }
 @media (prefers-reduced-motion: no-preference) {
-  .team-light__ribbon { animation: ribbon-in .65s cubic-bezier(.18,.76,.22,1) both; }
-  @keyframes ribbon-in { from { transform: translateX(-4%) scaleY(.8); opacity: .2; } }
+  /* A single pass. Keep logo and controls still, even while the glass resolves. */
+  .team-light__ribbon { animation: ribbon-in var(--arrival) cubic-bezier(.28,.6,.34,1); }
+  .team-light__crest::after { animation: crest-light var(--arrival) ease-in-out; }
+  .team-light__trace { animation: trace-light var(--arrival) cubic-bezier(.35,.1,.46,.97); }
+  @keyframes ribbon-in {
+    from { transform: translateX(-12%) scaleY(.55); opacity: .12; }
+    65% { transform: translateX(-2%) scaleY(1.06); opacity: .95; }
+  }
+  @keyframes crest-light { from { transform: rotate(-200deg); opacity: .2; } }
+  @keyframes trace-light {
+    from { stroke-dashoffset: .22; }
+    to { stroke-dashoffset: -1; }
+  }
+  [data-fan-mode] :is(.mode-switch,.team-grid__btn,.dashboard__btn,.profile-action,.navBar__link) {
+    transition: scale .26s cubic-bezier(.2,.85,.3,1.4), box-shadow .22s ease;
+  }
+  [data-fan-mode] :is(.mode-switch,.team-grid__btn,.dashboard__btn,.profile-action,.navBar__link):not(:disabled):active {
+    scale: .96;
+  }
 }
 @media (max-width: 1000px) and (min-width: 821px) {
   .team-light__crest { left: 45%; width: 8vw; }
@@ -250,7 +314,7 @@
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-bar { background: var(--outline); }
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-value { background: var(--streak); }
 [data-fan-mode] .team-grid__summary progress::-moz-progress-bar { background: var(--streak); }
-[data-fan-mode] .team-grid__search svg { stroke: var(--mist); }
+[data-fan-mode] .team-grid__search svg { z-index: 1; stroke: var(--mist); }
 [data-fan-mode] .team-grid__active { color: var(--accent); }
 
 [data-fan-mode] .team-grid__btn:not(.team-grid__btn--ghost),
@@ -281,8 +345,15 @@
 }
 [data-fan-mode] .navBar__link:focus-visible { outline-offset: -3px; }
 
-/* Shared surfaces. Limit live backdrop filtering to the floating chrome
-   and dialogs. The repeating cards use translucent layers instead. */
+[data-fan-mode] :is(.team-grid__search input,.team-grid__btn--ghost) {
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+}
+
+/* Frost the main panes, leaving nested controls and individual history rows lightweight. */
+[data-fan-mode] :is(.game-card,.profile-account .profile-panel,section.history-chart,.history-controls) {
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
 [data-fan-mode] :is(.game-card,.dashboard__notice,.history-controls,.history-controls__status,.history-card),
 [data-fan-mode] .profile-account .profile-panel, [data-fan-mode] section.history-chart {
   color: var(--ink); background: var(--pane); border-color: var(--glass-border); box-shadow: var(--depth);
@@ -406,12 +477,17 @@
   [data-fan-mode] .history-chart.score-history .history-chart__sortSelect { color: transparent; }
 }
 
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-fan-mode] { --sheet: var(--solid); --film: var(--solid); }
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root[data-fan-mode] {
     --pool: 0%; --beam: 0%; --sheet: var(--solid); --film: var(--solid);
-    --control: var(--solid); --optic: none; --rim: var(--outline);
+    --control: var(--solid); --optic: none; --frost: none; --rim: var(--outline);
   }
-  [data-fan-mode] .team-light__ribbon { opacity: .4; animation: none; }
+  [data-fan-mode] :is(.team-light__ribbon,.team-light__trace), [data-fan-mode] .team-light__crest::after { animation: none; }
+  [data-fan-mode] .team-light__ribbon { opacity: .4; }
+  [data-fan-mode] :is(.dashboard__hero,.game-card)::after { display: none; }
   [data-fan-mode] .app-container::before { display: none; }
   [data-fan-mode] .team-light__crest::before { background: var(--solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
