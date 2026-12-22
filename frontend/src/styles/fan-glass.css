@@ -314,7 +314,7 @@
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-bar { background: var(--outline); }
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-value { background: var(--streak); }
 [data-fan-mode] .team-grid__summary progress::-moz-progress-bar { background: var(--streak); }
-[data-fan-mode] .team-grid__search svg { stroke: var(--mist); }
+[data-fan-mode] .team-grid__search svg { z-index: 1; stroke: var(--mist); }
 [data-fan-mode] .team-grid__active { color: var(--accent); }
 
 [data-fan-mode] .team-grid__btn:not(.team-grid__btn--ghost),
