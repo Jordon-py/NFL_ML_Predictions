@@ -186,3 +186,37 @@ def test_prospective_grading_guards(root,tmp_path):
     with pytest.raises(ValueError,match="Changed forecast"):
         grade(tmp_path,root/"data/games.csv",NOW,tmp_path/"wrong.csv")
     assert not (tmp_path/"wrong.csv").exists()
+
+
+def test_contextual_model_reproduction_and_cutoffs(root):
+    from . import contextual as ctx
+    from backend.services import contextual_matchup as cm
+    bank = ctx.history(root)
+    model = ctx.fit(bank, ctx.HOLDOUT)
+    assert model == cm.parameters()
+    assert model["through_block"] == 202614
+    with pytest.raises(ValueError, match="Unreleased label"):
+        ctx.fit(bank, bank.kickoff_utc.max() + LAG)
+    contaminated = bank.copy()
+    contaminated.loc[0,"last_train"] = contaminated.loc[0,"cutoff"]
+    with pytest.raises(ValueError, match="Invalid source cutoff"):
+        ctx.fit(contaminated,ctx.HOLDOUT)
+    with pytest.raises(ValueError, match="pregame"):
+        ctx.apply(model,bank[ctx.INPUTS+["total"]])
+
+
+def test_contextual_held_out_parity(root):
+    from . import contextual as ctx
+    from backend.services import contextual_matchup as cm
+    bank = ctx.history(root)
+    for year in (2023,2024,2025,2026):
+        test = bank.loc[bank.season.eq(year)]
+        train = bank.loc[bank.season.lt(year)]
+        model = ctx.fit(train,test.cutoff.min())
+        probs, shifts = ctx.apply(model,test[ctx.INPUTS])
+        for i, r in enumerate(test.itertuples()):
+            projected = cm.calibrated(r.E_p,r.E_margin,
+                dict(total=r.team_total,margin=r.team_margin),dict(model,blend=1.))
+            assert projected == pytest.approx(probs[i], abs=1e-12)
+            assert cm.retrieve(r.E_margin,model) == pytest.approx(shifts[i],abs=1e-12)
+            assert cm.retrieve(-r.E_margin,model) == pytest.approx(shifts[i],abs=1e-12)

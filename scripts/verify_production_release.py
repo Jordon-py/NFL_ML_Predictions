@@ -58,18 +58,20 @@ def check(read, release_id, bundle, version=None, sha=None):
 def check_forward(read, probe=False):
     """Require the exact portable model. Exercise a future slate before kickoff."""
     model = read("/status/models").get("matchup_scorer") or {}
-    expected = "80419607b1b6f954d9af053d002faf848417f2f971890bd45c52ff78b727d0fd"
-    if (model.get("configured") != "matchup-v3" or model.get("forward_enabled") is not True
+    parent = "80419607b1b6f954d9af053d002faf848417f2f971890bd45c52ff78b727d0fd"
+    expected = "1c7e880c6f2f0f04d4f4b536e512d00c6c775beeff41f75dced61ac4fed0a4da"
+    if (model.get("configured") != "matchup-v4" or model.get("forward_enabled") is not True
             or model.get("training_season") != 2026 or model.get("through_week") != 14
-            or model.get("fit_games") != 4571 or model.get("sha256") != expected):
+            or model.get("parent_sha256") != parent or model.get("retrieval_games") != 1869
+            or model.get("calibration_games") != 1853 or model.get("fit_games") != 4571 or model.get("sha256") != expected):
         raise ValueError("Week 14 scorer is missing or incorrect")
     result = {"matchup_scorer": model["configured"], "through_week": 14, "sha256": expected}
     if probe:
         slate = read("/schedule/forecasts?season=2026&week=16").get("favorites", [])
-        count = sum(str(row.get("prediction_source")).endswith("+matchup-v3") for row in slate)
-        if not count:
-            raise ValueError("No Week 16 predictions used matchup-v3")
-        result.update(games=len(slate), v3_games=count)
+        count = sum(str(row.get("prediction_source")).endswith("+matchup-v4") for row in slate)
+        if not count or count != len(slate):
+            raise ValueError("Expected matchup-v4 for every Week 16 forecast")
+        result.update(games=len(slate), v4_games=count)
     return result
 
 
@@ -99,11 +101,13 @@ def main():
             result = check(lambda path: read_json(origin, path, args.timeout),
                            args.expected_id, args.expected_bundle, args.expected_release,
                            args.expected_sha.lower() if args.expected_sha else None)
-            if args.expected_id == "nfl-2026-12-21-w14-v3":
+            if args.expected_id == "nfl-2026-12-21-w14-v4":
                 from datetime import datetime, timezone
                 kickoff = datetime(2026, 12, 25, 1, 15, tzinfo=timezone.utc)
                 result.update(check_forward(lambda path: read_json(origin, path, args.timeout),
                                             probe=datetime.now(timezone.utc) < kickoff))
+                if result.get("v4_games", 16) != 16:
+                    raise ValueError("Week 16 schedule is incomplete")
             print(json.dumps(result, sort_keys=True))
             return 0
         except (OSError, ValueError) as exc:

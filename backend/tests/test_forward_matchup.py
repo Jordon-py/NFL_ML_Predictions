@@ -59,6 +59,8 @@ def test_eligibility_checksum_and_rollback(monkeypatch,tmp_path):
     def version(key):
         return asyncio.run(rt.adjust(*key,*BASE))[3]["version"]
     assert version(past) == "matchup-v2"
+    assert version(KEY) == "matchup-v4"
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v3")
     assert version(KEY) == fm.VERSION
     monkeypatch.setenv("NFL_MATCHUP_SCORES","v2")
     assert version(KEY) == "matchup-v2"
@@ -89,9 +91,62 @@ def test_live_routes_and_read_only_deployment_probe(monkeypatch):
     monkeypatch.setattr(svc,"_persist_prediction_for_request",lambda *_:pytest.fail("unexpected write"))
     client = TestClient(main.app)
     pick = client.post("/predict/preview",json=body).json()
-    assert pick["prediction_source"].endswith("+matchup-v3")
+    assert pick["prediction_source"].endswith("+matchup-v4")
     assert pick["explanation_fields"]["matchup"]["trained_through_week"] == 14
     result = check_forward(lambda path:client.get(path).json(), probe=True)
-    assert result["v3_games"] == result["games"] == 1
+    assert result["v4_games"] == result["games"] == 1
     with pytest.raises(ValueError,match="Week 14"):
         check_forward(lambda path: {"matchup_scorer":dict(rt.scorer_status(),through_week=15)})
+
+
+def test_contextual_preserves_direction_and_quantiles():
+    from backend.services import contextual_matchup as cm
+    row = frozen()
+    h0,a0,p0,d0 = fm.project(row, *BASE)
+    h,a,p,d = cm.project(row, *BASE)
+    assert (h,a,p) == pytest.approx((15.888279733051615,22.353525545937163,.2771520330700387),abs=1e-11)
+    assert h-a == pytest.approx(h0-a0)
+    assert h+a-h0-a0 == pytest.approx(d["total_correction"])
+    assert (p0 < .5) == (p < .5) == (h < a)
+    assert d["total_interval_80"] == d0["total_interval_80"]
+    assert d["adaptive_temperature"] and d["artifact_sha256"] == cm.EXPECTED
+    assert d["parent_sha256"] == fm.EXPECTED
+
+
+def test_late_or_absent_prices_skip_new_calibrator():
+    from backend.services import contextual_matchup as cm
+    for late in (True, False):
+        row = frozen()
+        if late:
+            row["forward"]["timely"] = False
+        else:
+            row["margin_line"] = float("nan")
+        _,_,p,info = cm.project(row,*BASE)
+        assert p == fm.project(row,*BASE)[2]
+        assert not info["adaptive_temperature"]
+
+
+def test_contextual_corruption_and_past_games_use_parent(monkeypatch,tmp_path):
+    from backend.services import contextual_matchup as cm
+    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    previous = (2026,15,"PHI","HOU")
+    monkeypatch.setattr(rt,"current_rows",lambda:{KEY:frozen(),previous:frozen()})
+    assert asyncio.run(rt.adjust(*previous,*BASE))[3]["version"] == fm.VERSION
+    bad = tmp_path / "corrupt.json"
+    bad.write_bytes(cm.FILE.read_bytes() + b" ")
+    monkeypatch.setattr(cm,"FILE",bad)
+    cm.parameters.cache_clear()
+    with pytest.raises(ValueError,match="checksum"):
+        cm.parameters()
+    assert rt.scorer_status()["configured"] == fm.VERSION
+    assert asyncio.run(rt.adjust(*KEY,*BASE)) == fm.project(frozen(),*BASE)
+
+
+def test_v4_probe_rejects_stale_artifact_or_mixed_slate(monkeypatch):
+    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    status = rt.scorer_status()
+    with pytest.raises(ValueError,match="Week 14"):
+        check_forward(lambda _:{"matchup_scorer":dict(status,sha256=fm.EXPECTED)})
+    mixed = [{"prediction_source":f"v1+matchup-{key}"} for key in ("v3","v4")]
+    with pytest.raises(ValueError,match="Week 16"):
+        check_forward(lambda path:{"matchup_scorer":status,"favorites":mixed},probe=True)

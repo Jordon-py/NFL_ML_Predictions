@@ -157,6 +157,7 @@ backend/*/models/
 !backend/models/matchup_scores.json
 !backend/models/matchup_scores_v1.json
 !backend/models/matchup_scores_v3.json
+!backend/models/matchup_scores_v4.json
 !docs/matchup-validation.json
 !docs/matchup-week16.json
 !backend/models/metadata.json
