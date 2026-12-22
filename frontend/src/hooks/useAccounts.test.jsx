@@ -76,3 +76,24 @@ it('syncs a personal score separately, survives a failed edit and ignores late u
   expect(result.current.user.history).toEqual([]);
   expect(localStorage.length).toBe(0);
 });
+
+it('opens the app only after successful registration and invalidates canceled requests', async () => {
+  const { result } = renderHook(useTestSession);
+  const fields = { name: 'Red Zone', realName: 'Test Person', team: 'LV' };
+  neon.loadAccount.mockResolvedValueOnce(null);
+  await enter(result, 'one');
+  expect(sessionStorage.getItem('nfl.cloud.owner')).toBeNull();
+  const stale = result.current.cloudAccess;
+  await act(async () => { await stale.cancelSignup(); });
+  await expect(stale.register(fields)).rejects.toThrow();
+  expect(neon.logout).toHaveBeenCalledOnce();
+  neon.loadAccount.mockResolvedValueOnce(null);
+  await enter(result, 'two');
+  neon.loadAccount.mockResolvedValueOnce({ id: 'two', name: 'Red Zone', team: 'LV', history: [], generation: '2' });
+  await act(async () => { await result.current.cloudAccess.register(fields); });
+  expect(neon.loadAccount).toHaveBeenLastCalledWith('two', fields);
+  expect(sessionStorage.getItem('nfl.cloud.owner')).toBe('two');
+  expect(localStorage.length).toBe(0);
+  expect(JSON.stringify(sessionStorage)).not.toContain(fields.realName);
+  expect(result.current.user.team).toBe('LV');
+});

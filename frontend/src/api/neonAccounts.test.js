@@ -39,3 +39,39 @@ it('restores both a shutout and an older saved forecast without a pick', async (
   expect(saved.history[0]).toMatchObject({ ...event, kickoff: new Date(event.kickoff).toISOString(), ...pair });
   expect(saved.history[1].pick_home).toBeUndefined();
 });
+
+it('waits for an explicit signup and keeps the private name out of profile reads', async () => {
+  const profile = query();
+  const history = query();
+  const insert = vi.fn().mockResolvedValue({ error: null });
+  client.auth.getSession.mockResolvedValue({ data: { user: { id: 'fan', emailVerified: true } } });
+  client.from.mockReturnValueOnce(profile).mockReturnValueOnce({ insert }).mockReturnValueOnce(profile).mockReturnValueOnce(history);
+  profile.maybeSingle.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
+    data: { ...scope, name: 'Vegas', favorite_team: 'LV', real_name: 'Private Person' },
+  });
+  history.range.mockResolvedValue({ data: [] });
+  expect(await loadAccount('fan')).toBeNull();
+  expect(insert).not.toHaveBeenCalled();
+  const fields = { name: ' Vegas ', team: 'LV', realName: 'Private  Person' };
+  await expect(loadAccount('other', fields)).rejects.toThrow();
+  await expect(loadAccount('fan', { ...fields, team: 'XX' })).rejects.toThrow();
+  const saved = await loadAccount('fan', fields);
+  expect(insert).toHaveBeenCalledOnce();
+  expect(insert).toHaveBeenCalledWith({ owner: 'fan', name: 'Vegas', favorite_team: 'LV', real_name: 'Private Person' });
+  expect(profile.select.mock.calls.flat().join(',')).not.toContain('real_name');
+  expect(saved).toMatchObject({ team: 'LV', name: 'Vegas' });
+  expect(JSON.stringify(saved)).not.toContain('Private Person');
+});
+
+it('keeps an existing profile on concurrent registrations', async () => {
+  const profile = query();
+  const history = query();
+  const insert = vi.fn().mockResolvedValue({ error: { code: '23505' } });
+  client.auth.getSession.mockResolvedValue({ data: { user: { id: 'fan', emailVerified: true } } });
+  client.from.mockReturnValueOnce({ insert }).mockReturnValueOnce(profile).mockReturnValueOnce(history);
+  profile.maybeSingle.mockResolvedValue({ data: { ...scope, name: 'Old Fan' } });
+  history.range.mockResolvedValue({ data: [] });
+  const original = await loadAccount('fan', { name: 'New Fan', team: 'LV', realName: 'Test Person' });
+  expect(original).toMatchObject({ name: 'Old Fan', team: null });
+  expect(profile.update).not.toHaveBeenCalled();
+});

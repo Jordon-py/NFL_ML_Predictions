@@ -1,3 +1,4 @@
+import { teamAccent, teamInfo } from '../../utils/teams';
 import { useLayoutEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ProfileBadge } from '../Profiles';
@@ -42,7 +43,7 @@ export default function NavBar({ state = {}, authSession, onSignOut }) {
   }
 
   return (
-    <header className="navBar">
+    <header className="navBar" style={{ "--fan-light": teamAccent(user?.team) }}>
       <div className="navBar__surface">
         <Link className="navBar__brand" to={user ? predictions : '/'}>
           <Brand />
@@ -61,7 +62,7 @@ export default function NavBar({ state = {}, authSession, onSignOut }) {
             <span className="navBar__health">{label}</span>
           </span>
           {user && (
-            <Link to="/settings" className="navBar__user" aria-label={`Manage or switch profiles, ${user.name}`}>
+            <Link to="/settings" className="navBar__user" aria-label={[`Manage or switch profiles, ${user.name}`, teamInfo(user.team)?.name].filter(Boolean).join(", ")}>
               <ProfileBadge {...user} />
               <span>{user.name}</span>
             </Link>

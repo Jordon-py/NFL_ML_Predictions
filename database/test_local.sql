@@ -6,10 +6,24 @@ CREATE FUNCTION auth.user_id() RETURNS text LANGUAGE sql STABLE AS $$ SELECT cur
 GRANT USAGE ON SCHEMA auth TO authenticated;
 \ir neon_accounts.sql
 \ir personal_scores.sql
+\ir fan_signup.sql
 BEGIN;
 SET LOCAL ROLE authenticated;
 SET LOCAL test.owner='a';
-INSERT INTO public.nfl_profiles(owner) VALUES ('a');
+INSERT INTO public.nfl_profiles(owner,name,real_name,favorite_team) VALUES ('a','O’Neil 702','Hidden One','LV');
+UPDATE public.nfl_profiles SET favorite_team='GB';
+DO $$ BEGIN
+ ASSERT (SELECT favorite_team='GB' AND real_name='Hidden One' FROM public.nfl_profiles);
+ ASSERT NOT has_column_privilege('anonymous','public.nfl_profiles','real_name','SELECT');
+ BEGIN
+  UPDATE public.nfl_profiles SET favorite_team='XYZ';
+  RAISE EXCEPTION 'Invalid team accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE public.nfl_profiles SET name='White.Power';
+  RAISE EXCEPTION 'Filtered name accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
 UPDATE public.nfl_profiles SET name='Alex',color='Gold',season=2026,week=16 WHERE owner='a';
 INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot)
  SELECT owner,generation,'2026-16-LV-DEN','pregame','{}' FROM public.nfl_profiles;
@@ -36,6 +50,7 @@ SET LOCAL test.owner='b';
 INSERT INTO public.nfl_profiles(owner) VALUES ('b');
 DO $$ BEGIN
  ASSERT (SELECT count(*) FROM public.nfl_profiles)=1;
+ ASSERT (SELECT real_name IS NULL AND favorite_team IS NULL FROM public.nfl_profiles);
  ASSERT (SELECT count(*) FROM public.nfl_picks)=0;
  UPDATE public.nfl_profiles SET name='other' WHERE owner='a';
  ASSERT NOT FOUND;

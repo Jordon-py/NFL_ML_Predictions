@@ -37,7 +37,7 @@ export default function ProfilePage({ authSession, onSignOut, health }) {
             <Link to="/history">{savedLabel}</Link>
             <Link to={profileDestination(user)}>{user.slate ? `Resume Week ${user.slate.week}` : 'View games'} →</Link>
           </div>
-          <ProfileForm key={user.name + user.color} profile={user} onSubmit={edit} action="Save changes" />
+          <ProfileForm key={user.name + user.color + user.team} profile={user} onSubmit={edit} action="Save changes" />
           {message && <p role="status">{message}</p>}
           {!authSession.cloud && (removing ? <div className="profile-confirm">
             <p>Remove {user.name}{count > 0 ? ` and ${savedLabel}` : ''} from this browser? This cannot be undone.</p>

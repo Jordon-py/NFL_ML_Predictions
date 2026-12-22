@@ -1,3 +1,5 @@
+import { signupFields } from '../utils/identity';
+import { isTeam } from '../utils/teams';
 import { createClient } from '@neon/neon-js';
 import { canPick, hasPick } from '../utils/personalScores';
 import { savedForecast } from '../utils/localProfiles';
@@ -30,17 +32,26 @@ function unpack(row) {
   return pick && { ...pick, kind: row.kind, ts: row.saved_at };
 }
 
-export async function loadAccount(owner) {
+// Verification and profile creation are separate. Never replace an existing
+// profile when a returning fan accidentally chooses Sign up.
+export async function loadAccount(owner, registration = null) {
   const session = await read(client.auth.getSession());
-  if (!session?.user.emailVerified || owner !== session.user.id) throw Error('Sign in again');
-  const profile = () => client.from('nfl_profiles').select('*').eq('owner', owner);
-  let details = await read(profile().maybeSingle());
-  if (!details) {
-    const { error } = await client.from('nfl_profiles').insert({ owner });
+  if (!session?.user?.emailVerified || owner !== session.user.id) throw Error('Sign in again');
+  if (registration) {
+    const fields = signupFields(registration);
+    const { error } = await client.from('nfl_profiles').insert({ owner, ...fields });
     if (error && error.code !== '23505') throw error;
-    details = await read(profile().single());
   }
-  const { name, color, season, week, generation } = details;
+
+  // No real name in the normal app session, UI, or client-side profile cache.
+  const details = await read(client.from('nfl_profiles')
+    .select('name,color,season,week,generation,favorite_team').eq('owner', owner).maybeSingle());
+  if (!details) {
+    if (registration) throw Error('Profile unavailable');
+    return null;
+  }
+  const { name, color, season, week, generation, favorite_team } = details;
+  const team = isTeam(favorite_team) ? favorite_team : null;
   const history = [];
   for (let offset = 0; ; offset += 100) {
     const rows = await read(client.from('nfl_picks').select(columns)
@@ -49,7 +60,7 @@ export async function loadAccount(owner) {
     history.push(...rows.map(unpack).filter(Boolean));
     if (rows.length < 100) break;
   }
-  return { id: owner, email: session.user.email, name, color, generation,
+  return { id: owner, email: session.user.email, name, color, team, generation,
     slate: week ? { season, week } : null, history };
 }
 
