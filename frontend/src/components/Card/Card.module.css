@@ -495,3 +495,44 @@ div.cardInner {
 [data-fan-mode=light] .board::before, [data-fan-mode=light] .board::after { opacity: .57; }
 [data-fan-mode=light] .gameCardLogo { filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 4px 6px #11213635); }
 [data-fan-mode=light] .logoFallback { text-shadow: none; }
+
+.gameStamp, .gameStamp strong, .comparison {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .18rem .55rem;
+  font-variant-numeric: tabular-nums;
+}
+.gameStamp { justify-content: space-between; font-size: .84rem; }
+.gameStamp strong { color: var(--ink); }
+.gameStamp strong[data-live="true"] {
+  color: var(--success, #89fad9);
+  text-transform: uppercase;
+  letter-spacing: .065em;
+  font-size: .79rem;
+}
+.gameStamp strong[data-live="true"]::before {
+  content: "";
+  width: .48rem;
+  height: .48rem;
+  border-radius: 50%;
+  margin-left: .25rem;
+  background: currentColor;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 14%, transparent);
+}
+.card[data-game-state="live"], .card[data-game-state="halftime"] {
+  border-color: color-mix(in srgb, var(--success, #89fad9) 48%, var(--rule));
+}
+.card[data-game-state="live"] .projected,
+.card[data-game-state="halftime"] .projected { color: var(--success, #89fad9); }
+.comparison { font-size: .84rem; padding-block: .16rem; }
+.comparison strong { color: var(--ink); }
+.cardInner .gameCardFooter .actionRow[data-ready=true] { border-top: 0; }
+
+/* Leave space for the full tap target above the phone's bottom navigation. */
+@media (max-height: 720px) {
+  @container matchup (max-width: 345px) {
+    div.cardInner { gap: .24rem; }
+    .board[data-odds="false"] { --stage: 4.3rem; }
+  }
+}

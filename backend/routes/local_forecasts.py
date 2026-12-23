@@ -7,8 +7,10 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from backend.score_sync import extract_score_entries_from_dataframe
 from backend.services.profile_scores import completed_scores
 from backend.services import api_runtime as svc
+from backend.routes.gameday import router as gameday_router
 
 router = APIRouter()
+router.include_router(gameday_router)
 
 
 @router.post("/predict/preview", response_model=svc.PredictionResponse)

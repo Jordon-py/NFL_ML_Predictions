@@ -4200,6 +4200,7 @@ def _select_schedule_slice(
     df: pd.DataFrame,
     season: Optional[int] = None,
     week: Optional[int] = None,
+    *, include_started: bool = False,
 ) -> Tuple[pd.DataFrame, Optional[int], Optional[int]]:
     """Choose the requested slate or the next available schedule week."""
     if df is None or df.empty:
@@ -4224,6 +4225,8 @@ def _select_schedule_slice(
         working = _add_kickoff_utc_datetime(working)
 
     now_ts = pd.Timestamp.now(tz="UTC")
+    if include_started:
+        now_ts -= pd.Timedelta(hours=7)
     target_season: Optional[int] = int(season) if season is not None else None
     target_week: Optional[int] = int(week) if week is not None else None
 
@@ -4339,7 +4342,7 @@ def _serialize_schedule_rows(
 
 
 def _schedule_response(
-    season: Optional[int] = None, week: Optional[int] = None, *, sync_scores: bool = True,
+    season: Optional[int] = None, week: Optional[int] = None, *, sync_scores: bool = True, include_started: bool = False,
 ) -> List[Dict[str, Any]]:
     """Serialize one schedule slice into the frontend-facing response shape."""
     df = _load_schedule_dataframe(requested_season=season)
@@ -4349,7 +4352,7 @@ def _schedule_response(
 
     if sync_scores:
         state.sync_game_scores(schedule_df=df)
-    week_df, target_season, target_week = _select_schedule_slice(df, season=season, week=week)
+    week_df, target_season, target_week = _select_schedule_slice(df, season=season, week=week, include_started=include_started)
     results = _serialize_schedule_rows(week_df, target_season, target_week)
     logging.info(
         "[Schedule] Returning %d games for season=%s week=%s",
@@ -4369,8 +4372,8 @@ def get_schedule_slice(
     return _schedule_response(season=season, week=week)
 
 
-def get_next_week_schedule() -> List[Dict[str, Any]]:
-    return _schedule_response()
+def get_next_week_schedule(include_started: bool = False) -> List[Dict[str, Any]]:
+    return _schedule_response(include_started=include_started)
 
 
 async def get_week_forecasts(

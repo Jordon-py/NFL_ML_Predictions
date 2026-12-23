@@ -102,19 +102,26 @@ def main():
                            args.expected_id, args.expected_bundle, args.expected_release,
                            args.expected_sha.lower() if args.expected_sha else None)
             coach_release = args.expected_id in {"nfl-2026-12-22-w14-v4-coach", "nfl-2026-12-22-w14-v4-coach-2"}
-            if args.expected_id == "nfl-2026-12-21-w14-v4" or coach_release:
+            game_day = args.expected_id == "nfl-2026-12-23-w14-v4-gameday"
+            if args.expected_id == "nfl-2026-12-21-w14-v4" or coach_release or game_day:
                 from datetime import datetime, timezone
                 kickoff = datetime(2026, 12, 25, 1, 15, tzinfo=timezone.utc)
                 result.update(check_forward(lambda path: read_json(origin, path, args.timeout),
                                             probe=datetime.now(timezone.utc) < kickoff))
                 if result.get("v4_games", 16) != 16:
                     raise ValueError("Week 16 schedule is incomplete")
-            if coach_release:
+            if coach_release or game_day:
                 ai = read_json(origin, "/status/ai", args.timeout)
                 if ai.get("provider") != "ollama_cloud":
                     raise ValueError("Expected the hosted Ollama provider")
                 result.update(ai_provider=ai["provider"], ai_configured=ai.get("configured"),
                               ai_status=ai.get("status"))
+            if game_day:
+                paths = read_json(origin, "/openapi.json", args.timeout)["paths"]
+                for path in ("/schedule/scoreboard", "/schedule/weather"):
+                    if "get" not in paths.get(path, {}):
+                        raise ValueError(f"Missing game-day endpoint {path}")
+                result["game_day_routes"] = True
             print(json.dumps(result, sort_keys=True))
             return 0
         except (OSError, ValueError) as exc:
