@@ -43,6 +43,7 @@ it('keeps the address and loaded week together across navigation, Back, Forward,
   await traverse('forward');
   await displayed(17);
 
+  fireEvent.click(screen.getByRole('button', { name: 'Jump to week' }));
   fireEvent.click(screen.getByRole('button', { name: 'Upcoming games' }));
   await displayed(15);
   expect(window.location.pathname + window.location.search).toBe('/app');

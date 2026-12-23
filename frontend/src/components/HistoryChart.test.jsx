@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import HistoryChart from "./HistoryChart.jsx";
@@ -10,9 +10,11 @@ it("matches the dashboard score while grading the unrounded forecast", () => {
       final_away_score: 24, final_home_score: 21 },
     { away_team: "LV", home_team: "KC", away_score: 0 },
   ]} />);
-  expect(screen.getByText("23 – 22")).toBeTruthy();
+  const scores = (name) => within(screen.getByRole('table', { name })).getAllByRole('row').slice(1)
+    .map(row => within(row).getAllByRole('cell').map(cell => cell.textContent));
+  expect(scores(/HOU at PHI/)).toEqual([['23', '24'], ['22', '21']]);
   expect(screen.getByText("0.8 pts")).toBeTruthy();
-  expect(screen.getByText("0 – —")).toBeTruthy();
+  expect(scores(/LV at KC/)).toEqual([['0', '—'], ['—', '—']]);
 });
 
 describe("HistoryChart", () => {
@@ -55,6 +57,11 @@ describe("HistoryChart", () => {
       />
     );
 
+    const stats = screen.getByRole("button", { name: "Model stats" });
+    expect(stats.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(stats);
+    expect(stats.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("region", { name: "History summary" })).toBeTruthy();
     expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0);
     expect(screen.getByText("100%")).toBeTruthy();
     expect(screen.getByText("2.5 pts")).toBeTruthy();
@@ -74,7 +81,8 @@ it("shows away-first scores, reports ties, and sorts total misses ahead of pendi
   ]} />);
   fireEvent.change(screen.getByRole("combobox", { name: "Sort predictions" }), { target: { value: "total-desc" } });
   const [first, , last] = screen.getAllByRole("article").slice(-3);
-  expect(first.textContent).toContain("14 – 24");
+  expect(within(first).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['14', '24', '24', '24']);
+  expect(within(first).queryByRole('img', { name: 'Winner' })).toBeNull();
   expect(first.textContent).toContain("Tie");
   expect(first.textContent).toContain("Total miss10.0 pts");
   expect(last.textContent).toContain("Pending");
@@ -85,7 +93,7 @@ it("finds team names, matchup aliases and week codes, then restores results with
     { season: 2026, week: 16, away_team: "LA", home_team: "NE", away_score: 17, home_score: 24 },
     { season: 2026, week: 15, away_team: "NYG", home_team: "BUF", away_score: 13, home_score: 22 },
   ]} />);
-  const search = screen.getByLabelText("Search predictions by team");
+  const search = screen.getByLabelText("Search predictions by team or week");
   for (const query of ["Rams at Patriots", "LAR @ NE", "NE", "W16"]) {
     fireEvent.change(search, { target: { value: query } });
     expect(screen.getByRole("article", { name: /LA@NE/ })).toBeTruthy();
@@ -110,4 +118,18 @@ it("keeps replay labels and shows error metrics only in the expanded score detai
   expect(details.open).toBe(true);
   expect(details.textContent).toContain("Margin miss0.0 pts");
   expect(details.textContent).toContain("Total miss6.0 pts");
+});
+
+it("distinguishes Week 1 from Week 10 and retains the home and away labels", () => {
+  render(<HistoryChart history={[
+    { week: 1, away_team: "KC", home_team: "BUF", final_away_score: 0, final_home_score: 3 },
+    { week: 10, away_team: "DAL", home_team: "PHI" },
+  ]} />);
+  for (const q of ["week 1", "W1", "1"]) {
+    fireEvent.change(screen.getByLabelText("Search predictions by team or week"), { target: { value: q } });
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getByRole("rowheader", { name: "Kansas City Chiefs, away" })).toBeTruthy();
+    const home = screen.getByRole("rowheader", { name: "Buffalo Bills, home" });
+    expect(within(home.closest('tr')).getByRole('img', { name: 'Winner' })).toBeTruthy();
+  }
 });

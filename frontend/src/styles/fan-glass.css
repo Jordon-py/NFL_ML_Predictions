@@ -279,8 +279,8 @@
   .dashboard__hero .team-light__ribbon { left: 28%; width: 41%; mask-image: linear-gradient(90deg, transparent 18%, #000 38% 55%, transparent 86%); }
 }
 @media (max-width: 820px) {
-  .team-light { height: min(100%, 7.4rem); background-position: right; background-size: 58% 100%; background-repeat: no-repeat; }
-  .team-light__crest { left: auto; right: 5%; top: 48%; width: clamp(4rem, 17vw, 5.45rem); transform: translateY(-50%); }
+  .team-light { height: min(100%, 6rem); background-position: right; background-size: 58% 100%; background-repeat: no-repeat; }
+  .team-light__crest { left: auto; right: 5%; top: 44%; width: 4.25rem; transform: translateY(-50%); }
   .dashboard__hero .team-light__ribbon {
     width: 72%; left: 38%; height: 90%;
     mask-image: linear-gradient(90deg, transparent 21%, #000 66%), linear-gradient(#000 68%, transparent);
@@ -288,13 +288,11 @@
   }
 }
 @media (max-width: 420px) {
-  .team-light { height: 6rem; }
   .team-light__crest { width: 16vw; right: 3%; top: 44%; }
   .dashboard__hero .team-light__ribbon { width: 58%; left: 53%; height: 86%; }
 }
 @media (max-width: 350px) {
   .team-light__crest { width: 13vw; right: 2.2%; top: 42%; }
-  [data-fan-mode] .dashboard__weekNav { margin-left: -.65rem; }
 }
 
 [data-fan-mode] .dashboard__kicker, [data-fan-mode] .dashboard__picker svg { color: var(--accent); }
@@ -338,14 +336,14 @@
 [data-fan-mode] .team-grid__active { color: var(--accent); }
 
 [data-fan-mode] .team-grid__btn:not(.team-grid__btn--ghost),
-[data-fan-mode] .dashboard__controlGroup .dashboard__btn, [data-fan-mode] .profile-action:not(.secondary),
+[data-fan-mode] .dashboard__controlGroup > .dashboard__btn, [data-fan-mode] .profile-action:not(.secondary),
 [data-fan-mode] .pick-actions button[type=submit] {
   color: var(--on-accent); background: var(--button); border-color: transparent; box-shadow: var(--button-edge);
 }
 [data-fan-mode] :is(.team-grid__btn,.profile-action,.dashboard__btn,.pick-actions button):enabled:hover {
   filter: none; border-color: var(--accent); box-shadow: var(--button-edge);
 }
-[data-fan-mode] .dashboard__tools .dashboard__btn.dashboard__utility:hover,
+[data-fan-mode] .dashboard__weekLinks .dashboard__btn.dashboard__utility:hover,
 [data-fan-mode] .dashboard__weekNav .dashboard__btn:enabled:hover {
   color: var(--accent); background: var(--solid); box-shadow: none;
 }
@@ -447,25 +445,23 @@
   background: #0a0b1259; -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px);
 }
 [data-fan-mode] .score-dialog form::before { background: var(--streak); border-radius: 5px; }
-[data-fan-mode] :is(.pick-call,.pick-eyebrow,.pick-notice a,.your-score,.pick-edit,
-  .model-record > summary,.your-score button) {
+[data-fan-mode] :is(.pick-call,.pick-eyebrow,.pick-notice a,.pick-edit) {
   color: var(--accent);
 }
-[data-fan-mode] :is(.pick-model strong,.history-chart__summaryValue,.score-comparison dd) { color: var(--ink); }
-[data-fan-mode] :is(.score-dialog p,.pick-fields > span,.pick-matchup em,.pick-outcome > span,
-  .score-comparison dt,.history-card dt,.history-chart__header small,.history-card__date,.history-card__meta,
+[data-fan-mode] :is(.pick-model strong,.history-chart__summaryValue) { color: var(--ink); }
+[data-fan-mode] :is(.score-dialog p,.pick-fields > span,.pick-outcome > span,
+  .history-card dt,.history-chart__header small,.history-card__date,.history-card__meta,.history-card__pick,
   .pick-record small,.pick-record h2 + span) { color: var(--mist); }
 [data-fan-mode] .score-field input:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 [data-fan-mode] .pick-notice {
   color: var(--ink); background: var(--solid); box-shadow: var(--depth); border-color: var(--accent);
 }
-[data-fan-mode] :is(.pick-record,.history-chart__summaryTile,.score-comparison,.your-score,.pick-edit,.history-chart__empty,.history-chart__noResults) {
+[data-fan-mode] :is(.pick-record,.history-chart__summaryTile,.pick-edit,.history-chart__empty,.history-chart__noResults) {
   border-color: var(--rule); background: var(--control);
 }
-[data-fan-mode] :is(.your-score,.pick-edit:hover,.your-score button:hover) {
+[data-fan-mode] .pick-edit:hover {
   background: var(--lit); box-shadow: inset 0 0 0 1px var(--outline);
 }
-[data-fan-mode] .score-comparison .your-score :is(dt,dd) { color: var(--accent); }
 [data-fan-mode] .pick-record {
   background: linear-gradient(115deg, var(--lit), transparent 60%), var(--pane);
   box-shadow: var(--lens);
@@ -479,7 +475,7 @@
 [data-fan-mode] .pick-record__bar i:last-child { background: var(--model); }
 [data-fan-mode] .pick-record__counts span:first-child, [data-fan-mode] .pick-outcome[data-winner=you] strong { color: var(--accent); }
 [data-fan-mode] .pick-record__counts span:last-child, [data-fan-mode] .pick-outcome[data-winner=model] strong,
-[data-fan-mode] .score-comparison > div:first-child dd { color: var(--model); }
+[data-fan-mode] .history-card__pick strong { color: var(--model); }
 [data-fan-mode] .pick-outcome[data-perfect=true] strong { color: var(--focus); text-shadow: none; }
 [data-fan-mode] .history-card__details { border-color: var(--rule); }
 [data-fan-mode] .history-card__badge { color: var(--mist); background: var(--control); }
@@ -487,12 +483,12 @@
 [data-fan-mode] .history-card__badge--missed { color: var(--danger); background: #e2464818; }
 [data-fan-mode] .history-card__badge--replay { color: var(--focus); background: #f4b4251c; }
 [data-fan-mode] .history-sort-icon { stroke: var(--ink); }
-[data-fan-mode] .clear-history-button { color: var(--danger); background: var(--control); }
+[data-fan-mode] .history-controls .clear-history-button { color: var(--danger); background: var(--control); }
 [data-fan-mode] .history-controls button:not(.profile-link,.clear-history-button) {
   min-height: 44px; padding: .6rem 1rem; font: inherit; color: var(--ink); cursor: pointer;
   background: var(--control); border: 1px solid var(--rule); border-radius: 1rem;
 }
-[data-fan-mode="light"] .pick-team::before { opacity: .52; }
+
 @media (max-width: 640px) {
   [data-fan-mode] .history-chart.score-history .history-chart__sortSelect { color: transparent; }
 }

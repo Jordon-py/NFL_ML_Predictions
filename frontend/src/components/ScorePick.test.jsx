@@ -99,10 +99,21 @@ it('compares both displayed scores including ties without grading replays or pen
 it('shows all three scorelines and filters to personal picks while leaving skipped scores absent', () => {
   render(<HistoryChart history={[{...game, ...scores, ...final}, { ...game, home_team: 'SEA' }]} onSavePick={vi.fn()} />);
   const item = within(screen.getByRole('article', { name: /HOU@PHI/ }));
-  expect(item.getByText('22 – 16')).toBeTruthy();
-  expect(item.getAllByText('21 – 0')).toHaveLength(2);
+  expect(item.getAllByRole('columnheader').map(th => th.textContent)).toEqual(['Team', 'Model', 'Your pick', 'Final']);
+  expect(item.getAllByRole('cell').map(td => td.textContent)).toEqual(['22','21','21','16','0','0']);
   expect(item.getByText(/Perfect pick/)).toBeTruthy();
   expect(item.queryByRole('button')).toBeNull();
   fireEvent.click(screen.getByText('My picks'));
   expect(screen.queryByRole('article', { name: /HOU@SEA/ })).toBeNull();
+});
+
+it('keeps pending picks editable without presenting an empty competition record', () => {
+  render(<MemoryRouter><HistoryChart history={[{ ...game, ...scores }, { ...game, home_team: 'SEA' }]}
+    onSavePick={vi.fn()} /></MemoryRouter>);
+  expect(screen.getByText(/1 pick pending/)).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Your score record' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add pick for HOU at SEA' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit pick for HOU at PHI' }));
+  expect(screen.getByLabelText('Houston Texans score').value).toBe('21');
+  expect(screen.getByLabelText('Philadelphia Eagles score').value).toBe('0');
 });

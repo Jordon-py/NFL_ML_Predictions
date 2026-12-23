@@ -19,6 +19,7 @@ export default function HistoryPage({
   const local = authSession?.local || authSession?.cloud;
   const safeHistory = local ? authSession.user.history : Array.isArray(history) ? history : [];
   const [scoreIssue, setScoreIssue] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const applyResults = authSession?.applyResults;
   const seasons = local ? [...new Set(safeHistory.map((item) => item.season))].sort().join(',') : '';
@@ -45,6 +46,17 @@ export default function HistoryPage({
   const [clearState, setClearState] = useState({ status: 'idle', message: '' });
 
   const [confirmClear, setConfirmClear] = useState(false);
+
+  async function syncHistory() {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      await authSession.refresh();
+      setAttempt(n => n + 1);
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const handleClearHistory = async () => {
     if (safeCount === 0 || clearState.status === 'loading') return;
@@ -83,10 +95,6 @@ export default function HistoryPage({
       />
 
       <main aria-label="Prediction history">
-        {authSession?.cloud && <section className="history-controls">
-          <span>Pregame forecasts count toward accuracy. Replays are for review.</span>
-          <button className="profile-link" onClick={async () => { await authSession.refresh(); setAttempt(n => n + 1); }}>Sync history</button>
-        </section>}
         {scoreIssue && seasons && <section className="history-controls" role="status">
           <span>Saved forecasts are available. Some final scores could not refresh.</span>
           <button type="button" onClick={() => setAttempt((n) => n + 1)}>Retry scores</button>
@@ -102,10 +110,11 @@ export default function HistoryPage({
         )}
         {historyStatus === "loading" && <p className="history-controls" role="status">Loading saved predictions…</p>}
         {(safeHistory.length > 0 || historyStatus === "ready") && (
-          <HistoryChart history={safeHistory} summary={historySummary} schedule={schedule} teamMeta={teamMeta} onSavePick={authSession?.savePick} />
+          <HistoryChart history={safeHistory} summary={historySummary} schedule={schedule} teamMeta={teamMeta} onSavePick={authSession?.savePick}
+            onSync={authSession?.cloud ? syncHistory : null} syncing={syncing} />
         )}
         {safeCount > 0 && historyStatus === "ready" && typeof onClearHistory === 'function' && (
-          <section className="history-controls" aria-label="Manage prediction history">
+          <section className={confirmClear ? 'history-controls' : 'history-manage'} aria-label="Manage prediction history">
             {confirmClear ? (
               <>
                 <div className="history-controls__copy">

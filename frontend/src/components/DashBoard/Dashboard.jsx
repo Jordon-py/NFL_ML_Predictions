@@ -122,7 +122,8 @@ export default function Dashboard({
   };
   const firstKickoff = safeGames[0]?.kickoff;
   const gameCount = `${safeGames.length} game${safeGames.length === 1 ? "" : "s"}`;
-  const summary = firstKickoff ? `${gameCount} · Starts ${formatKickoff(firstKickoff)}` : gameCount;
+  const start = formatKickoff(firstKickoff);
+  const shortStart = start === 'TBD' ? null : new Date(firstKickoff).toLocaleDateString([], { month: 'short', day: 'numeric' });
   const loadingLabel = linkedSlate
     ? `Fetching ${linkedSlate.season} Week ${linkedSlate.week}` : "Finding upcoming games…";
   const healthyService = health?.status === "healthy";
@@ -139,6 +140,7 @@ export default function Dashboard({
   const retrySlate = () => requestSlate(...(lastSlateRequest.current
     ?? (linkedSlate ? [linkedSlate.season, linkedSlate.week] : [null, null])));
   const copySlate = async () => {
+    closePicker();
     const url = makeSlateLink(window.location.origin, loadedSeason, Number(weekValue));
     try {
       await navigator.clipboard.writeText(url);
@@ -290,33 +292,18 @@ export default function Dashboard({
                 </button>
               </div>
             )}
-            <p className="dashboard__subtitle" aria-live="polite">
-              {scheduleLoading ? loadingLabel : scheduleError ? "Schedule unavailable" : summary}
-            </p>
           </div>
+          <p className="dashboard__subtitle" aria-live="polite">
+              {scheduleLoading ? loadingLabel : scheduleError ? "Schedule unavailable" : <>
+                {gameCount}
+                {shortStart && <>
+                  <span className="dashboard__fullStart"> · Starts {start}</span>
+                  <span className="dashboard__shortStart"> · {shortStart}</span>
+                </>}
+              </>}
+          </p>
 
           <div className="dashboard__tools">
-            <button
-              type="button"
-              className="dashboard__btn dashboard__utility"
-              aria-label="Upcoming games" onClick={loadNextSlate}
-              disabled={scheduleLoading}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <rect x="3" y="5" width="18" height="16" rx="3" />
-                <path d="M7 3v4m10-4v4M3 10h18m-13 5h3" />
-              </svg>
-              Upcoming
-            </button>
-
-            {canStepWeek && safeGames.length > 0 && (
-              <button type="button" className="dashboard__btn dashboard__utility"
-                aria-label="Copy week link" title="Copy week link" onClick={copySlate} disabled={scheduleLoading}>
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="M10 13a4 4 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4.25 4.25 0 0 0 6 6l2-2" />
-                </svg>
-              </button>
-            )}
             {canStepWeek && !scheduleLoading && !scheduleError && safeGames.length > 0 && (
               <WeekCoach key={`${userId}-${loadedSeason}-${weekValue}`}
                 season={loadedSeason} week={Number(weekValue)} userId={userId}
@@ -368,6 +355,29 @@ export default function Dashboard({
             >
               {scheduleLoading ? "Loading..." : "Show games"}
             </button>
+            <div className="dashboard__weekLinks">
+              <button
+                type="button"
+                className="dashboard__btn dashboard__utility"
+                aria-label="Upcoming games" onClick={() => { closePicker(); loadNextSlate(); }}
+                disabled={scheduleLoading}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="3" y="5" width="18" height="16" rx="3" />
+                  <path d="M7 3v4m10-4v4M3 10h18m-13 5h3" />
+                </svg>
+                Upcoming
+              </button>
+              {canStepWeek && safeGames.length > 0 && (
+                <button type="button" className="dashboard__btn dashboard__utility"
+                  aria-label="Copy week link" title="Copy week link" onClick={copySlate} disabled={scheduleLoading}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M10 13a4 4 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4.25 4.25 0 0 0 6 6l2-2" />
+                  </svg>
+                  Copy link
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="dashboard__share" role="status">

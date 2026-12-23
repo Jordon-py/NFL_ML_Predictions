@@ -40,7 +40,9 @@ it('round-trips two local profiles, keeps history separate and only removes the 
   await screen.findByText('Projected score');
   expect(predictGame).toHaveBeenCalledWith(expect.objectContaining({ home_team: 'BUF' }), null, { local: true });
   await click('History', 'link');
-  expect(await screen.findByText('7 – 30')).toBeTruthy();
+  const score = within(await screen.findByRole('table', { name: 'KC at BUF scores' }));
+  await score.findByText('30');
+  expect(score.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['17', '7', '27', '30']);
   await click('Account', 'link');
   await screen.findByRole('link', { name: '1 saved forecast' });
   await click('Add profile');

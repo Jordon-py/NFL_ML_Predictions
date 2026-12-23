@@ -254,3 +254,28 @@
   .team-grid__header { gap: .5rem; }
   .team-grid__actions button { padding-inline: .4rem; }
 }
+
+/* A single Find button reveals search, starred games, filters and sort on phones. */
+.team-grid__find, .team-grid__short { display: none; }
+.team-grid__active span { min-width: 0; overflow-wrap: anywhere; }
+@container team-grid (max-width: 620px) {
+  .team-grid__toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin: .7rem 0; }
+  .team-grid__header { gap: .55rem; }
+  .team-grid__find {
+    display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  }
+  .team-grid__find svg { width: 1rem; height: 1rem; }
+  .team-grid__find[aria-expanded="false"] + .team-grid__tools,
+  .team-grid__tool, .team-grid__long { display: none; }
+  .team-grid__short, .team-grid__stars span { display: inline; }
+  .team-grid__shown { display: block; }
+  .team-grid__tools { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; }
+  .team-grid__tools:not(:has(.team-grid__stars)) { grid-template-columns: minmax(0, 1fr); }
+  .team-grid__options:not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .team-grid__filter:last-child { grid-column: 1 / -1; }
+  .team-grid__filter select { padding-inline: .4rem; }
+}
+@container team-grid (max-width: 330px) {
+  .team-grid__stars span { display: none; }
+  .team-grid__btn { padding-inline: .45rem; }
+}

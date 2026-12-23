@@ -218,13 +218,32 @@ it("keeps undated games out of both time filters and displays a timezone on vali
   expect(screen.getAllByRole("article")).toHaveLength(1);
 });
 
+it("keeps the active search and visible bulk action when the mobile finder closes", () => {
+  const onPredictAll = vi.fn();
+  render(<TeamGrid games={games} onPredictAll={onPredictAll} />);
+  const find = screen.getByRole("button", { name: "Find" });
+  fireEvent.click(find);
+  expect(find.getAttribute("aria-expanded")).toBe("true");
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "BUF" } });
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(find.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Predict visible" }));
+  expect(onPredictAll.mock.lastCall[0].map(game => game.home_team)).toEqual(["BUF"]);
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+  fireEvent.click(find);
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(find.getAttribute("aria-expanded")).toBe("false");
+});
+
 it("shows weekly progress even when searches hide completed games", () => {
   const props = { games, predictions: { "2025-1-BUF-KC": { home_score: 17 } } };
   const { rerender } = render(<TeamGrid {...props} loading={{ "2025-1-PHI-DAL": true }} />);
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "DAL" } });
   const bar = screen.getByRole("progressbar", { name: "Weekly predictions completed" });
   expect([bar.value, bar.max]).toEqual([1, 2]);
-  expect(screen.getByText("1 of 2 predicted · 1 running · 1 shown")).toBeTruthy();
+  expect(screen.getByText(/1 of 2 predicted/).textContent).toBe("1 of 2 predicted · 1 running · 1 shown");
   rerender(<TeamGrid {...props} predictions={{ ...props.predictions, "2025-1-PHI-DAL": { away_score: 14 } }} />);
   expect([bar.value, bar.max]).toEqual([2, 2]);
 });
