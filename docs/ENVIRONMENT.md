@@ -97,6 +97,8 @@ before configuring an alternative. On a development machine, set the host to
 - A `missing_key` or `unauthorized` response calls for checking the backend secret.
   Check permissions for `forbidden`, the model ID for `model_unavailable` and usage for
   `usage_required` or `rate_limited`. See [Ollama errors](https://docs.ollama.com/api/errors).
+  A 402 pauses inference for 60 seconds per worker. Check [Ollama settings](https://ollama.com/settings)
+  for model access and credit availability. After the pause the next question tries again automatically.
   Provider messages and keys stay out of the status response.
 - Each worker allows four concurrent requests and 60 cloud requests per minute. A 429
   starts a cooldown. Only model availability errors and selected server errors trigger
