@@ -106,6 +106,7 @@ export default function TeamGrid({
   const starFilter = useRef(null);
   const filtersId = useId();
   const filtersButton = useRef(null);
+  const finder = useRef(null);
   const search = useRef(null);
   const safeGames = Array.isArray(games) ? games : [];
   const now = useKickoffClock(safeGames);
@@ -145,13 +146,18 @@ export default function TeamGrid({
   ].filter(Boolean);
   const hasActiveFilters = Boolean(searchQuery.trim()) || activeFilters.length > 0;
   const sortLabel = order !== 'schedule' ? GAME_ORDERS[order] : '';
+  const closeFilters = () => {
+    setFiltersOpen(false);
+    (finder.current?.getClientRects().length ? finder : filtersButton).current?.focus();
+  };
   const clearFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setKickoffFilter('all');
     setStarredOnly(false);
     setOrder('schedule');
-    search.current?.focus();
+    if (finder.current?.getClientRects().length && !filtersOpen) finder.current.focus();
+    else search.current?.focus();
   };
 
   const safeWeek = week ?? getGameWeek(safeGames[0]) ?? '—';
@@ -204,7 +210,7 @@ export default function TeamGrid({
             <p className="team-grid__subtitle" aria-live="polite">
               {predictedCount} of {safeGames.length} predicted
               {runningCount > 0 && ` · ${runningCount} running`}
-              {hasActiveFilters && ` · ${filteredGames.length} shown`}
+              {hasActiveFilters && <span className="team-grid__shown"><span className="team-grid__long"> · </span>{filteredGames.length} shown</span>}
             </p>
             <progress aria-label="Weekly predictions completed" value={predictedCount} max={safeGames.length} />
           </div>
@@ -226,12 +232,30 @@ export default function TeamGrid({
               disabled={isBulkLoading || !visiblePending.length || typeof onPredictAll !== 'function'}
               aria-busy={isBulkLoading}
             >
-              {isBulkLoading ? 'Predicting…' : hasActiveFilters ? 'Predict visible' : 'Predict remaining'}
+              {isBulkLoading ? 'Predicting…' : hasActiveFilters ? 'Predict visible' : <>
+                <span className="team-grid__long">Predict remaining</span>
+                <span className="team-grid__short">
+                  {predictedCount === safeGames.length ? 'All set' : `Predict ${visiblePending.length || 'all'}`}
+                </span>
+              </>}
             </button>
           </div>
         </header>
 
-        <div className="team-grid__tools" aria-label="Slate filters">
+        <button ref={finder} type="button" aria-expanded={filtersOpen} aria-controls={filtersId + '-tools'}
+          className="team-grid__btn team-grid__btn--ghost team-grid__find"
+          onClick={() => filtersOpen ? closeFilters() : setFiltersOpen(true)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+          </svg>
+          {filtersOpen ? 'Done' : 'Find'}
+        </button>
+        <div className="team-grid__tools" id={filtersId + '-tools'} aria-label="Slate filters"
+          onKeyDown={event => {
+            if (event.key === 'Escape' && filtersOpen && !(event.target === search.current && searchQuery)) {
+              closeFilters();
+            }
+          }}>
           <label className="team-grid__search">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
@@ -243,7 +267,7 @@ export default function TeamGrid({
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setSearchQuery('');
               }}
-              placeholder="Search"
+              placeholder="Team or stadium"
               aria-label="Search games by team or stadium"
             />
           </label>
@@ -267,13 +291,7 @@ export default function TeamGrid({
             </svg>
             <span>Filters &amp; sort</span>
           </button>
-          <div className="team-grid__options" id={filtersId} hidden={!filtersOpen}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setFiltersOpen(false);
-                filtersButton.current?.focus();
-              }
-            }}>
+          <div className="team-grid__options" id={filtersId} hidden={!filtersOpen}>
             <label className="team-grid__filter">
               <span>Status</span>
               <select
@@ -309,15 +327,15 @@ export default function TeamGrid({
               </select>
             </label>
           </div>
-          {(hasActiveFilters || sortLabel) && (
-            <div className="team-grid__active">
-              <span>{[...activeFilters, sortLabel].filter(Boolean).join(' · ')}</span>
-              <button type="button" className="team-grid__btn team-grid__btn--ghost" onClick={clearFilters}>
-                Clear filters
-              </button>
-            </div>
-          )}
         </div>
+        {(hasActiveFilters || sortLabel) && (
+          <div className="team-grid__active">
+            <span>{[searchQuery.trim(), ...activeFilters, sortLabel].filter(Boolean).join(' · ')}</span>
+            <button type="button" className="team-grid__btn team-grid__btn--ghost" onClick={clearFilters}>
+              Clear filters
+            </button>
+          </div>
+        )}
       </div>
 
       {stars.error && <p role="alert" className="team-grid__warning">{stars.error}</p>}
@@ -353,7 +371,10 @@ export default function TeamGrid({
               starred={stars.games.has(key)}
               onStar={stars.canStar(key) ? () => {
                 // Keep a usable focus target when removing a card from a filtered view.
-                if (stars.toggle(key) && starredOnly) starFilter.current?.focus();
+                if (stars.toggle(key) && starredOnly) {
+                  if (finder.current?.getClientRects().length && !filtersOpen) finder.current.focus();
+                  else starFilter.current?.focus();
+                }
               } : undefined}
               now={now}
               prediction={prediction}

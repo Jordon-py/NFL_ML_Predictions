@@ -107,7 +107,8 @@ function SummaryTile({ label, value, detail }) {
   );
 }
 
-export default function HistoryChart({ history = [], summary = null, schedule, teamMeta, onSavePick }) {
+export default function HistoryChart({ history = [], summary = null, schedule, teamMeta, onSavePick, onSync, syncing }) {
+  const [statsOpen, setStatsOpen] = useState(false);
   const [offer, prompt] = useScorePrompt(onSavePick, true);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -133,7 +134,7 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
       ...event, kickoff: event.kickoff ?? starts.get(buildMatchupKey(event)),
     }, index));
   }, [historyItems, schedule]);
-  const picks = historyItems.filter(hasPick);
+  const picks = historyItems.filter(game => game.kind !== "replay" && hasPick(game));
 
   const filteredAndSortedRows = useMemo(() => {
     let result = rows;
@@ -147,8 +148,10 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
     // Search Filter
     if (searchQuery.trim() !== "") {
       const q = searchQuery.trim().toLowerCase();
-      result = result.filter((row) =>
-        gameMatchesSearch(row.game, q) || row.label.toLowerCase().includes(q)
+      const week = q.match(/^(?:w(?:eek)?\s*)?(\d{1,2})$/);
+      result = result.filter((row) => week
+        ? Number(row.game.week) === Number(week[1])
+        : gameMatchesSearch(row.game, q) || row.label.toLowerCase().includes(q)
       );
     }
 
@@ -185,15 +188,36 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
     typeof summary?.avg_abs_spread_error === "number"
       ? `${summary.avg_abs_spread_error.toFixed(1)} pts`
       : "n/a";
+  const pendingPicks = picks.filter(game =>
+    !Number.isFinite(game.final_home_score) || !Number.isFinite(game.final_away_score)
+  ).length;
+  const header = (
+    <header className="history-chart__header">
+      <div>
+        <h1><span>Prediction </span>History</h1>
+        <small>{totalPredictions} saved{pendingPicks > 0 &&
+          ` · ${pendingPicks} ${pendingPicks === 1 ? 'pick' : 'picks'} pending`}</small>
+      </div>
+      <div className="history-actions">
+        {rows.length > 0 && <button type="button" aria-label="Model stats" aria-expanded={statsOpen} aria-controls="model-stats"
+          onClick={() => setStatsOpen(!statsOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9m8 11V4m8 16v-6" /></svg>
+          <span><span>Model </span>stats</span>
+        </button>}
+        {onSync && <button type="button" aria-label="Sync history" title="Sync history"
+          disabled={syncing} aria-busy={syncing} onClick={onSync}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-6v6h6m-5 5a8.2 8.2 0 0 0 14 4l3-3m0 6v-6h-6" />
+          </svg>
+          <span>{syncing ? 'Syncing…' : 'Sync'}</span>
+        </button>}
+      </div>
+    </header>
+  );
   if (rows.length === 0) {
     return (
-      <section className="history-chart">
-        <header className="history-chart__header">
-          <div>
-            <h1>Prediction history</h1>
-            <small>0 saved</small>
-          </div>
-        </header>
+      <section className="history-chart score-history">
+        {header}
         <div className="history-chart__empty">
           <strong>No saved predictions yet.</strong>
           <p>Generate a prediction to save it to this profile.</p>
@@ -205,16 +229,10 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
 
   return (
     <section className="history-chart score-history">
-      <header className="history-chart__header">
-        <div>
-          <h1>Prediction history</h1>
-          <small>{totalPredictions} saved · Scores shown away first</small>
-        </div>
-      </header>
-
+      {header}
       {prompt}
-      <details className="model-record" open={picks.length === 0}>
-        <summary>Model stats</summary>
+      <div className="model-record" id="model-stats" hidden={!statsOpen}>
+        <p>Only pregame forecasts count toward accuracy. Replays are for review.</p>
         <section className="history-chart__summary" aria-label="History summary">
           <SummaryTile label="Resolved" value={resolvedCount} detail="Final scores" />
           <SummaryTile label="Win rate" value={winRate} detail="Correct picks" />
@@ -225,8 +243,8 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
             detail="Avg. win chance"
           />
         </section>
-      </details>
-      {picks.length > 0 && <PickRecord games={picks} />}
+      </div>
+      {picks.length > pendingPicks && <PickRecord games={picks} />}
 
       <div className="history-chart__toolbar">
         <div className="history-chart__search">
@@ -244,7 +262,7 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
                 setVisibleCount(PAGE_SIZE);
               }}
               className="history-chart__searchInput"
-              aria-label="Search predictions by team"
+              aria-label="Search predictions by team or week"
             />
             {searchQuery && (
               <button
@@ -304,7 +322,8 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
             </button>
           ))}
         </div>
-        <p className="history-chart__toolbarText" role="status">
+        <p className="history-chart__toolbarText" role="status"
+          hidden={displayRows.length === rows.length}>
           Showing {displayRows.length} of {filteredAndSortedRows.length}
         </p>
       </div>
@@ -323,12 +342,13 @@ export default function HistoryChart({ history = [], summary = null, schedule, t
           return (
             <article key={row.id} className="history-card" aria-label={row.label}>
               <PickComparison row={row} status={resultLabel} teamMeta={teamMeta}
-                offer={onSavePick && offer} now={now} />
-              {row.predictedHomeWins != null && (
-                <p className="history-card__pick">
-                  Model pick <strong>{predictedWinner}{confidencePercent != null ? ` · ${confidencePercent}%` : ""}</strong>
-                </p>
-              )}
+                offer={onSavePick && offer} now={now}>
+                {row.predictedHomeWins != null && (
+                  <p className="history-card__pick">
+                    Model pick <strong>{predictedWinner}{confidencePercent != null ? ` · ${confidencePercent}%` : ""}</strong>
+                  </p>
+                )}
+              </PickComparison>
               {row.resolved && row.totalMiss != null && (
                 <details className="history-card__details">
                   <summary>Score details</summary>

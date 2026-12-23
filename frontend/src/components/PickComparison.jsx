@@ -1,5 +1,5 @@
 import { normalizeTeamCode } from '../utils/gameUtils';
-import { showScore } from '../utils/matchupDisplay';
+import { showScore, teamName } from '../utils/matchupDisplay';
 import { canPick, comparePick, hasPick } from '../utils/personalScores';
 
 export function PickRecord({ games }) {
@@ -10,11 +10,11 @@ export function PickRecord({ games }) {
     if (grade) counts[grade.result]++;
     else pending++;
   }
-  const total = games.length - pending;
+  if (games.length === pending) return null;
   return (
     <section className="pick-record" aria-label="Your score record">
       <div><h2>You vs. Model</h2>
-        <span>{games.length} {games.length === 1 ? 'pick' : 'picks'} · {pending} pending</span>
+        <span>{games.length - pending} graded</span>
       </div>
       <div className="pick-record__track">
         <div className="pick-record__counts">
@@ -25,19 +25,30 @@ export function PickRecord({ games }) {
         <div className="pick-record__bar" aria-hidden="true">
           {Object.entries(counts).map(([key, n]) => <i key={key} style={{ flex: n }} />)}
         </div>
-        <small>{total ? 'Fewest points off across both teams wins.' :
-          'Results appear after the final whistle.'}</small>
+        <small>Closest across both teams wins.</small>
       </div>
     </section>
   );
 }
 
-function Team({ code, meta }) {
+function ScoreRow({ code, side, meta, model, pick, final, won, showPick }) {
   const team = meta?.[normalizeTeamCode(code)];
-  return <span className="pick-team" style={{ '--team-light': team?.secondaryColor, '--team-base': team?.primaryColor }}>
-    {team?.logoUrl && <img src={team.logoUrl} loading="lazy" alt="" onError={e => { e.currentTarget.hidden = true; }} />}
-    {code}
-  </span>;
+  return (
+    <tr>
+      <th scope="row" aria-label={teamName(code) + ', ' + side}>
+        <span className="pick-team" style={{ '--team-light': team?.secondaryColor, '--team-base': team?.primaryColor }}>
+          {team?.logoUrl && <img src={team.logoUrl} loading="lazy" alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+          {code}
+        </span>
+      </th>
+      <td className="score-model">{showScore(model)}</td>
+      {showPick && <td className="score-personal">{pick ?? '—'}</td>}
+      <td className="score-final">
+        {final ?? '—'}
+        {won && <svg viewBox="0 0 10 14" role="img" aria-label="Winner"><path d="M1 7 9 1v12Z" /></svg>}
+      </td>
+    </tr>
+  );
 }
 
 function outcomeText(grade) {
@@ -49,7 +60,7 @@ function outcomeText(grade) {
   return (grade.result === 'you' ? 'You were' : 'Model was') + ' closer by ' + delta + (delta === 1 ? ' point' : ' points');
 }
 
-export function PickComparison({ row, status, teamMeta, offer, now }) {
+export function PickComparison({ row, status, teamMeta, offer, now, children }) {
   const { game, matchup: { away, home } } = row;
   const picked = hasPick(game);
   const grade = comparePick(game);
@@ -66,22 +77,35 @@ export function PickComparison({ row, status, teamMeta, offer, now }) {
           {badge === 'Correct' || badge === 'Missed' ? 'Model · ' : ''}{badge}
         </span>
       </div>
-      <h2 className="pick-matchup"><Team code={away} meta={teamMeta} /> <em>@</em> <Team code={home} meta={teamMeta} /></h2>
-      <dl className="score-comparison" data-personal={!!showPick}>
-        <div><dt>Model</dt><dd>{showScore(row.predictedAway)} – {showScore(row.predictedHome)}</dd></div>
-        {showPick && <div className="your-score">
-          <dt>Your pick</dt>
-          <dd>{picked ? game.pick_away + ' – ' + game.pick_home :
-            <button type="button" onClick={edit} aria-label={'Add pick for ' + away + ' at ' + home}>+ Add</button>}</dd>
-        </div>}
-        <div><dt>Final</dt><dd>{row.resolved ? row.actualAway + ' – ' + row.actualHome : '—'}</dd></div>
-      </dl>
+      <table className="score-comparison" aria-label={away + ' at ' + home + ' scores'}>
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Model</th>
+            {showPick && <th scope="col" className="score-personal" aria-label="Your pick">You<span>r pick</span></th>}
+            <th scope="col">Final</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ScoreRow code={away} side="away" meta={teamMeta} model={row.predictedAway}
+            showPick={showPick} pick={picked ? game.pick_away : null}
+            final={row.resolved ? row.actualAway : null} won={row.actualDiff < 0} />
+          <ScoreRow code={home} side="home" meta={teamMeta} model={row.predictedHome}
+            showPick={showPick} pick={picked ? game.pick_home : null}
+            final={row.resolved ? row.actualHome : null} won={row.actualDiff > 0} />
+        </tbody>
+      </table>
       {grade && <div className="pick-outcome" data-winner={grade.result} data-perfect={grade.yours === 0}>
         <strong>{grade.yours === 0 && <span aria-hidden="true">★ </span>}{outcomeText(grade)}</strong>
         <span>Points off &nbsp;·&nbsp; You {grade.yours} &nbsp; / &nbsp; Model {grade.model}</span>
       </div>}
-      {picked && editable && <button type="button" className="pick-edit" onClick={edit}
-        aria-label={'Edit pick for ' + away + ' at ' + home}>Edit pick</button>}
+      <div className="score-footer">
+        {children}
+        {editable && <button type="button" className="pick-edit" onClick={edit}
+          aria-label={(picked ? 'Edit' : 'Add') + ' pick for ' + away + ' at ' + home}>
+          {picked ? 'Edit pick' : '+ Add pick'}
+        </button>}
+      </div>
     </>
   );
 }

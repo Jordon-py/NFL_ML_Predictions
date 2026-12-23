@@ -23,6 +23,8 @@ describe("compact predictions dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show games" }));
     expect(loadScheduleForWeek).toHaveBeenLastCalledWith(2025, 9);
 
+    expect(screen.queryByRole("button", { name: "Upcoming games" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Jump to week" }));
     fireEvent.click(screen.getByRole("button", { name: "Upcoming games" }));
     expect(loadScheduleForWeek).toHaveBeenLastCalledWith(null, null);
   });
@@ -67,7 +69,11 @@ it("offers a direct recovery when no games are scheduled", () => {
 
 it("exposes a manual copy fallback for loaded weekly slates", async () => {
   render(<Dashboard week={16} schedule={[{ season: 2026, week: 16 }]} loadScheduleForWeek={vi.fn()} />);
+  const picker = screen.getByRole("button", { name: "Jump to week" });
+  fireEvent.click(picker);
   fireEvent.click(screen.getByRole("button", { name: "Copy week link" }));
+  expect(document.activeElement).toBe(picker);
+  expect(picker.getAttribute("aria-expanded")).toBe("false");
   const input = await screen.findByRole("textbox", { name: "Weekly schedule link" });
   expect(input.value).toContain("/app?season=2026&week=16");
 });
