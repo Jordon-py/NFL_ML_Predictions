@@ -11,6 +11,8 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
   const [failed, setFailed] = useState(null);
   // The dashboard remounts this panel for each week and user.
   const weeklyResult = useRef(null);
+  // Resolve follow-ups by team on the server. Never send a transcript or other users' turns.
+  const lastMatchup = useRef(null);
   const trigger = useRef(null);
   const field = useRef(null);
   const log = useRef(null);
@@ -37,9 +39,12 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
     setPending(true);
     if (!retry) setMessages((items) => [...items, { author: "You", text: message }]);
     try {
+      const followUp = !rank && lastMatchup.current && /^(why\b|how (?:about|likely|close)\b|what (?:about|if|makes|could)\b|explain (?:that|it)\b)|\b(they|their|them|that game|this matchup)\b/i.test(message);
       const result = rank
         ? weeklyResult.current ?? await getWeekForecasts(season, week)
-        : await premiumChat(message, season, week, userId);
+        : followUp
+          ? await premiumChat(message, season, week, userId, lastMatchup.current.away_team)
+          : await premiumChat(message, season, week, userId);
       const answer = coachReply(result, season, week, rank);
       if (!answer) {
         setFailed(request);
@@ -47,7 +52,11 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
       }
       if (rank && result?.favorites?.length) weeklyResult.current = result;
       setMessages((items) => [...items, answer]);
-      if (!rank && result?.has_prediction && result.prediction) onForecast?.(result.prediction);
+      const game = !rank && result?.has_prediction ? result.prediction : null;
+      const sameGame = game && lastMatchup.current?.away_team === game.away_team
+        && lastMatchup.current?.home_team === game.home_team;
+      if (game && !sameGame) onForecast?.(game);
+      lastMatchup.current = game;
     } catch {
       setFailed(request);
     } finally {
@@ -91,6 +100,9 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
             </button>
           </div>
         )}
+        {!messages.length && <p className="week-coach__hint">
+          Ask about a matchup or this week's favorites. Questions go to Ollama Cloud.
+        </p>}
         <form onSubmit={(event) => {
           event.preventDefault();
           if (!pending && question.trim()) {
@@ -99,7 +111,7 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
           }
         }}>
           <input ref={field} value={question} maxLength={2000} aria-label="Ask the AI Coach"
-            placeholder="Ask a question" onChange={(event) => setQuestion(event.target.value)} />
+            placeholder="Ask about a team or game" onChange={(event) => setQuestion(event.target.value)} />
           <button className="dashboard__btn" type="submit" disabled={!question.trim() || pending}>
             Send
           </button>

@@ -22,6 +22,7 @@ def test_primary_model_defaults_to_gemma_cloud(monkeypatch):
 
 
 def test_cloud_host_is_preferred_for_cloud_model_with_api_key(monkeypatch):
+    monkeypatch.delenv("DYNO", raising=False)
     monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
     monkeypatch.setenv("OLLAMA_MODEL", "gemma4:31b-cloud")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434,https://ollama.com/api")
@@ -34,6 +35,7 @@ def test_cloud_host_is_preferred_for_cloud_model_with_api_key(monkeypatch):
 
 
 def test_cloud_host_is_added_for_cloud_model_with_api_key(monkeypatch):
+    monkeypatch.delenv("DYNO", raising=False)
     monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
     monkeypatch.setenv("OLLAMA_MODEL", "gemma4:31b-cloud")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -46,6 +48,7 @@ def test_cloud_host_is_added_for_cloud_model_with_api_key(monkeypatch):
 
 
 def test_cloud_host_is_not_added_without_api_key(monkeypatch):
+    monkeypatch.delenv("DYNO", raising=False)
     monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
     monkeypatch.setenv("OLLAMA_MODEL", "gemma4:31b-cloud")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")

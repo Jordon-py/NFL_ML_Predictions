@@ -1,350 +1,271 @@
-"""Ollama client helpers for premium NFL analysis.
-
-Data shape:
-- Input chat payload: list of dictionaries with `role` and `content` strings.
-- Input prediction payload: dictionary with matchup, score, probability, and
-  source fields.
-- Output: dictionaries with `used_llm`, `model`, `latency_ms`, reply or
-  explanation fields, and optional error details.
-"""
-
+"""The shared Ollama transport. One caller budget, one destination, no raw upstream errors."""
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import math
 import os
+import re
 import time
+from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
+import httpx
 import ollama
-from dotenv import find_dotenv, load_dotenv
+from dotenv import load_dotenv
 
-from backend.ollama.memory import NFLMemory
-
-
-BACKEND_ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
-if BACKEND_ENV_PATH.exists():
-    load_dotenv(BACKEND_ENV_PATH)
-else:
-    load_dotenv(find_dotenv())
+if not os.getenv("DYNO"):
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 log = logging.getLogger(__name__)
+CLOUD = "https://ollama.com"
+LOCAL = "http://localhost:11434"
+FALLBACK_MODEL = "gemma4:e4b"
+# Per-worker diagnostics contain no prompts, credentials, user IDs, or model text.
+_last_call = {}
+_retry_after = {}
+_starts = deque()
+_active = 0
 
 
-def _env_float(name: str, default: float) -> float:
-    try:
-        return float(os.getenv(name, str(default)))
-    except (TypeError, ValueError):
-        log.warning("Invalid %s value; using %.1f", name, default)
-        return default
+def _split_env_list(raw):
+    return list(dict.fromkeys(s for item in (raw or "").split(",") if (s := item.strip().strip("'\""))))
 
 
-def _split_env_list(raw: Optional[str]) -> List[str]:
-    """Split comma-separated env values while dropping blanks and quotes."""
-    values: List[str] = []
-    for part in (raw or "").split(","):
-        value = part.strip().strip('"').strip("'")
-        if value and value not in values:
-            values.append(value)
-    return values
-
-
-def _normalize_ollama_host(raw: Optional[str]) -> Optional[str]:
-    """Normalize an Ollama SDK host value.
-
-    The Python SDK appends `/api/...` request paths itself, so cloud base URLs
-    configured as `https://ollama.com/api` must be reduced to `https://ollama.com`.
-    """
-    value = (raw or "").strip().strip('"').strip("'").rstrip("/")
+def _normalize_ollama_host(raw):
+    value = (raw or "").strip().strip("'\"").rstrip("/")
     if not value:
         return None
-    if value.lower().endswith("/api"):
-        value = value[:-4].rstrip("/")
-    if value.lower() == "http://ollama.com":
-        value = "https://ollama.com"
-    return value
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        return None
+    if (url.scheme not in {"http", "https"} or url.username is not None or url.password is not None
+            or url.path.lower() not in ("", "/api", "/api/chat") or url.query or url.fragment):
+        return None
+    if url.hostname == "ollama.com" and port in (None, 443, 80):
+        return CLOUD
+    if url.hostname in ("localhost", "127.0.0.1", "::1"):
+        name = "[::1]" if url.hostname == "::1" else url.hostname
+        return f"{url.scheme}://{name}:{port or 11434}"
+    return None
 
 
-def _is_cloud_host(host: str) -> bool:
-    return "ollama.com" in (host or "").lower()
+def _primary_model():
+    return (_split_env_list(os.getenv("OLLAMA_MODEL")) or ["gemma4:31b-cloud"])[0]
 
 
-def _is_cloud_model(model: str) -> bool:
-    return "-cloud" in (model or "").lower()
+def _key(api_key=None):
+    value = os.getenv("OLLAMA_API_KEY", "") if api_key is None else api_key
+    return value.strip().strip("'\"")
 
 
-def _prefer_cloud_hosts(model: Optional[str] = None) -> bool:
-    env_model = model or os.getenv("OLLAMA_MODEL", "")
-    return bool(os.getenv("OLLAMA_API_KEY")) and _is_cloud_model(env_model)
+def ollama_host_candidates(primary_host=None, model=None, api_key=None):
+    """Prefer direct HTTPS for cloud-tagged models. Never silently retry on another host."""
+    raw = _split_env_list(primary_host or os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_HOST"))
+    hosts = list(dict.fromkeys(h for r in raw if (h := _normalize_ollama_host(r))))
+    cloud_model = (model or _primary_model()).endswith(("-cloud", ":cloud"))
+    if os.getenv("DYNO"):
+        return [CLOUD]
+    if _key(api_key) and (cloud_model or not raw):
+        return [CLOUD] + [h for h in hosts if h != CLOUD]
+    if raw and not hosts:
+        return []  # Fail closed on unrecognized destinations.
+    return hosts or [LOCAL]
 
 
-def ollama_host_candidates(primary_host: Optional[str] = None, model: Optional[str] = None) -> List[str]:
-    """Return normalized Ollama hosts, preferring cloud for cloud models."""
-    raw_hosts: List[str] = []
-    if primary_host:
-        raw_hosts.extend(_split_env_list(primary_host))
-    if _prefer_cloud_hosts(model):
-        raw_hosts.append("https://ollama.com")
-    raw_hosts.extend(_split_env_list(os.getenv("OLLAMA_BASE_URL")))
-    raw_hosts.extend(_split_env_list(os.getenv("OLLAMA_HOST")))
-    if not raw_hosts:
-        raw_hosts.append("http://localhost:11434")
-
-    candidates: List[str] = []
-    for raw in raw_hosts:
-        host = _normalize_ollama_host(raw)
-        if host and host not in candidates:
-            candidates.append(host)
-
-    if _prefer_cloud_hosts(model):
-        candidates.sort(key=lambda host: 0 if _is_cloud_host(host) else 1)
-
-    return candidates or ["http://localhost:11434"]
+def _seconds(value):
+    try:
+        n = float(value)
+        if math.isfinite(n) and n > 0:
+            return min(n, 18.0)
+    except (TypeError, ValueError):
+        pass
+    return 15.0
 
 
-def _primary_model() -> str:
-    return (os.getenv("OLLAMA_MODEL", "gemma4:31b-cloud").split(",")[0].strip() or "gemma4:31b-cloud")
+def _wire_model(model, host):
+    # The local CLI's cloud marker isn't part of a hosted /api/tags model ID.
+    if host == CLOUD:
+        model = model.removesuffix("-cloud").removesuffix(":cloud")
+    return model if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}", model) else ""
 
 
-OLLAMA_HOST = ollama_host_candidates(model=_primary_model())[0]
+def model_candidates(primary_model, host=None):
+    host = host or OLLAMA_HOST
+    configured = [primary_model, *_split_env_list(os.getenv("OLLAMA_MODEL"))]
+    if host == CLOUD:
+        configured = [m for m in configured if m != FALLBACK_MODEL or m == primary_model]
+    else:
+        configured.append(FALLBACK_MODEL)
+    return list(dict.fromkeys(m for raw in configured if (m := _wire_model(raw, host))))[:3]
+
+
 OLLAMA_MODEL = _primary_model()
-OLLAMA_TIMEOUT = _env_float("OLLAMA_TIMEOUT_S", 15.0)
-FALLBACK_MODEL = "gemma4:e4b"
-
-
-def ollama_unavailable_reply(errors: List[str]) -> str:
-    """Return a user-safe fallback message when all Ollama calls fail."""
-    detail = " ".join(errors).lower()
-    if "failed to connect" in detail or "connection" in detail:
-        return (
-            "Premium AI analysis is temporarily unavailable because the Ollama runtime "
-            "could not be reached. The matchup prediction context was still prepared; "
-            "configure OLLAMA_BASE_URL, OLLAMA_MODEL, and optional OLLAMA_API_KEY for live AI commentary."
-        )
-    return (
-        "Premium AI analysis is temporarily unavailable because all configured Ollama models failed. "
-        "Check OLLAMA_MODEL and the Ollama service logs before retrying."
-    )
+OLLAMA_HOST = next(iter(ollama_host_candidates(model=OLLAMA_MODEL)), "")
+OLLAMA_TIMEOUT = _seconds(os.getenv("OLLAMA_TIMEOUT_S"))
 
 
 class OllamaClient:
-    """Small compatibility wrapper around ollama.AsyncClient."""
-
-    def __init__(
-        self,
-        host: Optional[str] = None,
-        model: Optional[str] = None,
-        timeout_s: Optional[float] = None,
-        api_key: Optional[str] = None,
-    ):
-        explicit_hosts = [
-            normalized
-            for normalized in (_normalize_ollama_host(raw) for raw in _split_env_list(host))
-            if normalized
-        ]
-        api_key = api_key or os.getenv("OLLAMA_API_KEY")
-        self.host = explicit_hosts[0] if explicit_hosts else ollama_host_candidates(model=model)[0]
-        self.model = model or OLLAMA_MODEL
-        self.timeout_s = float(timeout_s) if timeout_s is not None else OLLAMA_TIMEOUT
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        self.client = ollama.AsyncClient(host=self.host, timeout=self.timeout_s, headers=headers)
+    """Compatibility wrapper for the pinned Ollama Python SDK."""
+    def __init__(self, host=None, model=None, timeout_s=None, api_key=None):
+        self.model = model or _primary_model()
+        self.host = (_normalize_ollama_host(host) if host else
+                     next(iter(ollama_host_candidates(model=self.model, api_key=api_key)), None))
+        if not self.host:
+            raise ValueError("Unsupported Ollama destination")
+        self.timeout_s = _seconds(timeout_s if timeout_s is not None else os.getenv("OLLAMA_TIMEOUT_S"))
+        key = _key(api_key) if self.host == CLOUD else ""
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        self.client = ollama.AsyncClient(host=self.host, timeout=self.timeout_s, headers=headers,
+                                         follow_redirects=False)
+        # SDK 0.6.x auto-adds the environment key even for localhost.
+        if not key:
+            self.client._client.headers.pop("authorization", None)
 
 
-def strip_code_fences(text: str) -> str:
-    """Remove common Markdown code fences from model JSON output."""
+def status():
+    """No inference, network traffic or secret lookups beyond configuration presence."""
+    model = _primary_model()
+    host = next(iter(ollama_host_candidates(model=model)), None)
+    wire = _wire_model(model, host)
+    problem = ("invalid_configuration" if not host or not wire else
+               "missing_key" if host == CLOUD and not _key() else None)
+    last = _last_call.get(host)
+    return {
+        "provider": "ollama_cloud" if host == CLOUD else "ollama_local" if host else None,
+        "model": wire or None,
+        "configured": problem is None,
+        "status": "unconfigured" if problem else "untested" if not last else
+                  "available" if last["ok"] else "degraded",
+        "error_code": problem or (last or {}).get("error_code"),
+        "last_checked": (last or {}).get("at"),
+        "last_latency_ms": (last or {}).get("latency_ms"),
+        "last_model": (last or {}).get("model"),
+    }
+
+
+def strip_code_fences(text):
     cleaned = (text or "").strip()
-    if cleaned.startswith("```"):
-        parts = cleaned.split("```")
-        cleaned = parts[1] if len(parts) > 1 else cleaned
-        if cleaned.strip().lower().startswith("json"):
-            cleaned = cleaned.strip()[4:]
-    if cleaned.endswith("```"):
-        cleaned = cleaned[:-3]
+    fence = chr(96) * 3
+    if cleaned.startswith(fence):
+        cleaned = cleaned[3:].removeprefix("json").strip().removesuffix(fence)
     return cleaned.strip()
 
 
-def build_explanation_prompt(pred: Dict[str, Any]) -> str:
-    """Create the JSON-only prompt used by prediction explanation calls."""
-    home = str(pred.get("home_team", "")).upper()
-    away = str(pred.get("away_team", "")).upper()
-    season = str(pred.get("season", "unknown"))
-    memory = NFLMemory()
-    if not memory.df.empty:
-        data_context = memory.df.to_dict(orient="records")[0]
-    else:
-        data_context = memory.get_relevant_context(
-            f"What are the key stats for {home} vs {away}, {season} for this game and matchup?"
-        )
-    return f"""
-You are explaining an NFL game prediction to a regular sports fan use the provided dataset to inform your response and say why the prediction is good or bad {memory.df}.
-Be concise, avoid claiming you saw injuries/weather unless provided.
-
-Return ONLY valid JSON with keys:
-  explanation: string (1 short paragraph)
-  bullets: array of 3-6 short bullet strings
-  caveats: array of 1-3 short caveat strings
-
-Game:
-  home_team: {home}
-  away_team: {away}
-  predicted_home_score: {pred.get("home_score")}
-  predicted_away_score: {pred.get("away_score")}
-  home_win_probability: {pred.get("home_win_probability")}
-  prediction_source: {pred.get("prediction_source", "model")}
-  {data_context}
-""".strip()
+def ollama_unavailable_reply(errors=None):
+    return "AI commentary is unavailable right now. The score forecast is unchanged."
 
 
-def model_candidates(primary_model: str) -> List[str]:
-    """Return primary, env-configured, and local fallback models in order."""
-    candidates = [primary_model] if primary_model else []
-    for model in os.getenv("OLLAMA_MODEL", "").split(","):
-        model = model.strip()
-        if model and model not in candidates:
-            candidates.append(model)
-    if FALLBACK_MODEL not in candidates:
-        candidates.append(FALLBACK_MODEL)
-    return candidates
+async def chat_once(*, messages, host=None, model=None, timeout_s=None, api_key=None):
+    """Non-streaming, bounded and cancelable. Only retry configured models on 404 or 5xx."""
+    global _active
+    started = time.monotonic()
+    budget = _seconds(timeout_s if timeout_s is not None else os.getenv("OLLAMA_TIMEOUT_S"))
+    primary = model or _primary_model()
+    target = next(iter(ollama_host_candidates(host, primary, api_key)), None)
+    candidates = model_candidates(primary, target)
+    candidate = candidates[0] if candidates else None
 
+    def finish(code=None, text="", *, record=True):
+        info = {"ok": not code, "model": candidate, "latency_ms": round(1000 * (time.monotonic() - started)),
+                "error_code": code}
+        if record:
+            _last_call[target] = {**info, "at": datetime.now(timezone.utc).isoformat()}
+        if code:
+            log.info("Ollama unavailable (%s)", code)
+            return {**info, "error": code, "host": target}
+        return {**info, "content": text, "host": target}
 
-async def chat_once(
-    *,
-    messages: List[Dict[str, str]],
-    host: Optional[str] = None,
-    model: Optional[str] = None,
-    timeout_s: Optional[float] = None,
-) -> Dict[str, Any]:
-    """Send one normalized chat payload to Ollama with model fallbacks."""
-    active_model = model or OLLAMA_MODEL
-    active_timeout = float(timeout_s) if timeout_s is not None else OLLAMA_TIMEOUT
-    errors: List[str] = []
+    if not target or not candidates:
+        return finish("invalid_configuration")
+    if target == CLOUD and not _key(api_key):
+        return finish("missing_key")
+    if not messages or sum(len(str(m.get("content", ""))) for m in messages) > 16000:
+        return finish("input_limit", record=False)
+    if _retry_after.get(target, 0) > started:
+        return finish("rate_limited", record=False)
 
-    for active_host in ollama_host_candidates(host, model=active_model):
-        for candidate in model_candidates(active_model):
-            try:
-                client = OllamaClient(
-                    host=active_host,
-                    model=candidate,
-                    timeout_s=active_timeout,
-                ).client
-                response = await asyncio.wait_for(
-                    client.chat(model=candidate, messages=messages),
-                    timeout=active_timeout + 0.25,
-                )
-                return {
-                    "ok": True,
-                    "model": candidate,
-                    "host": active_host,
-                    "content": (response.message.content or "").strip(),
-                }
-            except Exception as exc:
-                errors.append(f"{active_host} {candidate}: {exc}")
-                log.warning("Ollama chat failed for host %s model %s: %s", active_host, candidate, exc)
-
-    return {
-        "ok": False,
-        "model": active_model,
-        "host": host or OLLAMA_HOST,
-        "error": "; ".join(errors) or "ollama chat failed",
-    }
-
-
-async def explain_prediction(
-    pred: Dict[str, Any],
-    host: Optional[str] = None,
-    model: Optional[str] = None,
-    timeout_s: Optional[float] = None,
-) -> Dict[str, Any]:
-    """Generate a structured explanation payload using Ollama, best-effort."""
-    started = time.perf_counter()
-    active_model = model or OLLAMA_MODEL
-    result = await chat_once(
-        host=host,
-        model=active_model,
-        timeout_s=timeout_s,
-        messages=[{"role": "user", "content": build_explanation_prompt(pred)}],
-    )
-    latency_ms = int((time.perf_counter() - started) * 1000)
-
-    if not result.get("ok"):
-        return {
-            "used_llm": False,
-            "model": active_model,
-            "latency_ms": latency_ms,
-            "error": result.get("error") or "ollama chat failed",
-        }
-
-    content = str(result.get("content") or "")
+    # Bound work on this public API without keeping IPs or account identifiers.
+    while _starts and _starts[0] <= started - 60:
+        _starts.popleft()
+    if _active >= 4 or (target == CLOUD and len(_starts) >= 60):
+        return finish("busy", record=False)
+    if target == CLOUD:
+        _starts.append(started)
+    _active += 1
     try:
-        parsed = json.loads(strip_code_fences(content))
+        async with asyncio.timeout(budget):
+            for candidate in candidates:
+                remaining = budget - (time.monotonic() - started)
+                if remaining <= 0:
+                    return finish("timeout")
+                try:
+                    sdk = OllamaClient(target, candidate, remaining, api_key).client
+                    async with sdk._client as session:
+                        # Preserve the retry window before the SDK discards the HTTP headers.
+                        async def backoff(response):
+                            if response.status_code == 429:
+                                raw = response.headers.get("retry-after", "")
+                                delay = int(raw) if raw.isdigit() and len(raw) <= 9 else 30
+                                _retry_after[target] = time.monotonic() + delay
+                        session.event_hooks["response"].append(backoff)
+                        reply = await sdk.chat(
+                            model=candidate, messages=messages, stream=False,
+                            think=False if candidate.startswith("gemma4") else None,
+                            options={"temperature": 0.2, "num_predict": 384},
+                        )
+                    content = (reply.message.content or "").strip()
+                    if (not content or len(content) > 3000 or reply.done is False
+                            or reply.done_reason == "length" or reply.message.role != "assistant"
+                            or "<think" in content.lower()):
+                        return finish("invalid_response")
+                    return finish(text=content)
+                except ollama.ResponseError as exc:
+                    n = exc.status_code
+                    if (n == 404 or n in (500, 502, 503, 504)) and candidate != candidates[-1]:
+                        continue
+                    return finish({400: "invalid_request", 401: "unauthorized", 402: "usage_required",
+                                   403: "forbidden", 404: "model_unavailable", 413: "input_limit",
+                                   429: "rate_limited"}.get(n, "provider_error"))
+    except (TimeoutError, httpx.TimeoutException):
+        return finish("timeout")
+    except (ConnectionError, httpx.HTTPError):
+        return finish("connection")
+    except (ValueError, TypeError, AttributeError):
+        return finish("invalid_response")
     except Exception:
-        return {
-            "used_llm": True,
-            "model": result.get("model") or active_model,
-            "latency_ms": latency_ms,
-            "explanation": content,
-            "bullets": [],
-            "caveats": [],
-            "error": None,
-        }
-
-    return {
-        "used_llm": True,
-        "model": result.get("model") or active_model,
-        "latency_ms": latency_ms,
-        "explanation": str(parsed.get("explanation", "")).strip(),
-        "bullets": list(parsed.get("bullets", []) or []),
-        "caveats": list(parsed.get("caveats", []) or []),
-        "error": None,
-    }
+        return finish("provider_error")
+    finally:
+        _active -= 1
 
 
-async def chat_messages(
-    messages: List[Dict[str, str]],
-    system_prompt: Optional[str] = None,
-    host: Optional[str] = None,
-    model: Optional[str] = None,
-    timeout_s: Optional[float] = None,
-) -> Dict[str, Any]:
-    """Chat with Ollama using a list of role/content messages."""
-    chat_payload: List[Dict[str, str]] = []
-    if system_prompt is None:
-        try:
-            system_prompt = NFLMemory().system_prompt
-        except Exception as exc:
-            log.warning("NFL memory system prompt unavailable: %s", exc)
-    if system_prompt:
-        chat_payload.append({"role": "system", "content": system_prompt})
+def build_explanation_prompt(pred):
+    from backend.ollama.coach import forecast_facts
+    return "Explain this forecast briefly. Keep the supplied winner and numbers unchanged.\n" + json.dumps(forecast_facts(pred))
 
-    for msg in messages:
-        role = str(msg.get("role", "user"))
-        content = str(msg.get("content", "")).strip()
-        if not content:
-            continue
-        if role not in {"user", "assistant", "system"}:
-            role = "user"
-        chat_payload.append({"role": role, "content": content})
 
-    if not chat_payload:
-        return {"used_llm": False, "error": "no messages to send", "model": model or OLLAMA_MODEL}
+async def explain_prediction(pred, host=None, model=None, timeout_s=None, api_key=None):
+    """Compatibility API. Narrative only, never allow LLM-supplied prediction fields."""
+    result = await chat_once(host=host, model=model, timeout_s=timeout_s, api_key=api_key, messages=[
+        {"role": "system", "content": "Use only the supplied model forecast. Give a short explanation and acknowledge uncertainty."},
+        {"role": "user", "content": build_explanation_prompt(pred)},
+    ])
+    return {"used_llm": result["ok"], "model": result.get("model"), "latency_ms": result["latency_ms"],
+            "error": result.get("error"), "explanation": result.get("content"), "bullets": [], "caveats": []}
 
-    started = time.perf_counter()
-    result = await chat_once(host=host, model=model, timeout_s=timeout_s, messages=chat_payload)
-    latency_ms = int((time.perf_counter() - started) * 1000)
 
-    if not result.get("ok"):
-        return {
-            "used_llm": False,
-            "model": model or OLLAMA_MODEL,
-            "latency_ms": latency_ms,
-            "error": result.get("error") or "ollama chat failed",
-        }
-
-    return {
-        "used_llm": True,
-        "model": result.get("model") or model or OLLAMA_MODEL,
-        "latency_ms": latency_ms,
-        "reply": str(result.get("content") or "").strip(),
-    }
+async def chat_messages(messages, system_prompt=None, host=None, model=None, timeout_s=None, api_key=None):
+    from backend.ollama.coach import SYSTEM
+    turns = [{"role": m["role"], "content": str(m.get("content") or "").strip()}
+             for m in messages if m.get("role") in {"user", "assistant"} and str(m.get("content") or "").strip()]
+    if not turns:
+        return {"used_llm": False, "error": "no messages to send", "model": model or _primary_model()}
+    result = await chat_once(host=host, model=model, timeout_s=timeout_s, api_key=api_key,
+                             messages=[{"role": "system", "content": system_prompt or SYSTEM}, *turns[-6:]])
+    return {"used_llm": result["ok"], "model": result.get("model"), "latency_ms": result["latency_ms"],
+            "reply": result.get("content"), "error": result.get("error")}

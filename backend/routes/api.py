@@ -80,6 +80,7 @@ _route(
     ["GET"],
     response_model=svc.HistoryMetricsResponse,
 )
+_route("/status/ai", svc.ai_status, ["GET"])
 _route("/status/models", svc.get_model_status, ["GET"])
 _route("/status/release", get_release_identity, ["GET"])
 _route("/status/runtime", svc.get_runtime_status, ["GET"], response_model=svc.RuntimeStatusResponse)

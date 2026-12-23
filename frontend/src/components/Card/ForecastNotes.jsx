@@ -3,6 +3,7 @@ import { getPremiumExplanation } from '../../api/client.js';
 import styles from './Card.module.css';
 
 function readCommentary(prediction) {
+  if (prediction?.expert_prediction?.used_llm === false) return '';
   const notes = prediction?.expert_reasoning
     ?? prediction?.expert_prediction?.reasoning
     ?? prediction?.expert_prediction?.reasoning_sentences;
@@ -27,7 +28,18 @@ export default function ForecastNotes({ matchup, prediction }) {
         week: Number(matchup.week),
       });
       const reply = typeof response?.reply === 'string' ? response.reply.trim() : '';
-      if (!reply) throw new Error('Empty commentary');
+      if (!reply || response.used_llm === false || /^Premium AI analysis is temporarily unavailable/i.test(reply)) {
+        throw new Error('No generated commentary');
+      }
+      const current = response.prediction;
+      if (current && (current.home_team !== matchup.home_team || current.away_team !== matchup.away_team
+        || current.season !== Number(matchup.season) || current.week !== Number(matchup.week)
+        || ['home_score', 'away_score', 'home_win_probability'].some(key =>
+          Number.isFinite(prediction?.[key])
+          && (!Number.isFinite(current[key]) || Math.abs(prediction[key] - current[key]) > .0001)))) {
+        setStatus('changed');
+        return;
+      }
       setRemoteNotes(reply);
       setStatus('ready');
     } catch {
@@ -46,6 +58,7 @@ export default function ForecastNotes({ matchup, prediction }) {
           <button type="button" className={styles.premiumButton} onClick={requestNotes} disabled={status === 'loading'}>
             {status === 'loading' ? 'Loading commentary…' : status === 'error' ? 'Retry commentary' : 'Load commentary'}
           </button>
+          {status === 'changed' && <p role="status">The current forecast differs from this saved game. Your original scores are unchanged.</p>}
           {status === 'error' && <p role="status">Commentary is unavailable. The forecast is unchanged.</p>}
         </>
       )}

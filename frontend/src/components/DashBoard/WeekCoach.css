@@ -62,3 +62,4 @@
 }
 
 .week-coach input::placeholder { color: #acc0da; }
+.week-coach__hint { margin: .8rem 0 0; color: var(--mist); font-size: .86rem; line-height: 1.5; }

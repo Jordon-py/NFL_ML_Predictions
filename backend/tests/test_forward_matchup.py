@@ -98,6 +98,21 @@ def test_live_routes_and_read_only_deployment_probe(monkeypatch):
     with pytest.raises(ValueError,match="Week 14"):
         check_forward(lambda path: {"matchup_scorer":dict(rt.scorer_status(),through_week=15)})
 
+    class Coach:
+        async def respond(self, question, facts, **kwargs):
+            assert facts["favorite"] == "HOU"
+            return {"ok": True, "host": "https://ollama.com", "model": "fixture",
+                    "content": "Houston has the advantage."}
+
+    monkeypatch.setattr(svc, "_nfl_agent", Coach())
+    answer = client.post("/premium/chat", json={
+        "message": "Houston Texans at Philadelphia Eagles", "season": 2026, "week": 16
+    }).json()
+    assert answer["used_llm"]
+    for key in ("home_team", "away_team", "home_score", "away_score", "home_win_probability",
+                "away_win_probability", "predicted_winner", "prediction_source"):
+        assert answer["prediction"][key] == pick[key]
+
 
 def test_contextual_preserves_direction_and_quantiles():
     from backend.services import contextual_matchup as cm

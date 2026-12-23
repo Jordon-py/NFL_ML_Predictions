@@ -68,17 +68,17 @@
       "required": false
     },
     "OLLAMA_MODEL": {
-      "description": "Primary expert-layer Ollama model. Use a cloud model with OLLAMA_API_KEY for deployed expert predictions.",
-      "value": "gemma4:31b-cloud",
+      "description": "Ollama Cloud chat model for AI Coach and optional forecast commentary.",
+      "value": "gemma4:31b",
       "required": false
     },
     "OLLAMA_BASE_URL": {
-      "description": "Comma-separated Ollama host candidates. Production should prefer Ollama Cloud.",
+      "description": "Direct Ollama Cloud host. The Python SDK supplies the API path.",
       "value": "https://ollama.com",
       "required": false
     },
     "OLLAMA_API_KEY": {
-      "description": "Ollama Cloud API key for expert predictions. Do not commit a value.",
+      "description": "Server-only Ollama Cloud key for AI Coach. Scoring works without this key.",
       "required": false
     }
   },

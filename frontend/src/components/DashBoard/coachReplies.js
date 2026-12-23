@@ -33,8 +33,12 @@ export function coachReply(result, season, week, rank) {
   if (result?.slate && (result.slate.season !== season || result.slate.week !== week)) return null;
   if (rank) return result?.slate && Array.isArray(result.favorites) ? rankForecasts(result, rank) : null;
 
-  // The existing service sometimes reports a provider outage in a successful HTTP response.
+  // During a rolling deploy an older backend can still send an outage message with HTTP 200.
   const reply = typeof result?.reply === "string" ? result.reply.trim() : "";
   if (!reply || /^Premium AI analysis is temporarily unavailable/i.test(reply)) return null;
-  return { author: "Coach", text: reply };
+  if (result.source === "schedule") return { author: "Schedule", text: reply };
+  if (result.source === "forecast") return { author: "Model forecast", text: reply };
+  if (result.used_llm === false) return null;
+  const author = result.used_llm && result.provider === "ollama_cloud" ? "Coach · Ollama Cloud" : "Coach";
+  return { author, text: reply };
 }
