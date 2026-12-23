@@ -279,3 +279,11 @@
   .team-grid__stars span { display: none; }
   .team-grid__btn { padding-inline: .45rem; }
 }
+
+.team-grid__sources {
+  text-align: center;
+  margin: 1.2rem auto .35rem;
+  color: var(--mist, #b7c7dd);
+  font: 500 .83rem/1.6 var(--font-sans);
+}
+.team-grid__sources a { color: inherit; text-underline-offset: .18em; }

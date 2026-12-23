@@ -476,7 +476,8 @@ function filterUpcomingScheduleRows(rows, now = Date.now()) {
   return dedupeScheduleRows(normalizeScheduleRows(rows)).filter((row) => {
     const kickoffTimestamp = getKickoffTimestamp(row);
     if (kickoffTimestamp == null) return true;
-    return kickoffTimestamp > now;
+    // Keep live games visible through overtime, even on a fresh visit.
+    return kickoffTimestamp > now - 7 * 60 * 60 * 1000;
   });
 }
 
@@ -931,7 +932,7 @@ export async function getNextWeekSchedule() {
   // - [...] (older)
   if (ENDPOINT_SUPPORT.nextWeekSchedule !== false) {
     try {
-      const res = await fetchJson("/schedule/next-week");
+      const res = await fetchJson("/schedule/next-week?include_started=true");
       ENDPOINT_SUPPORT.nextWeekSchedule = true;
       return filterUpcomingScheduleRows(extractArrayPayload(res, ["games", "ScheduleGame"]));
     } catch (error) {
@@ -1018,6 +1019,13 @@ export async function getSeasonContext(scheduleRows = null, statusOverview = nul
 // -------------------------
 // Cognitive endpoints (compute)
 // -------------------------
+
+export function getGameDay(feed, season, week, signal) {
+  const params = new URLSearchParams({ season, week });
+  return fetchJson(`/schedule/${feed}?${params}`, {
+    signal, retryAttempts: 0, cache: "no-store", timeoutMs: feed === "weather" ? 15000 : 9500,
+  });
+}
 
 export function getCompletedScores(season) {
   return fetchJson(`/schedule/results?season=${Number(season)}`, { retryAttempts: 0 });

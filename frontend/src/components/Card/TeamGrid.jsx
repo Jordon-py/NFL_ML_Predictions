@@ -1,16 +1,18 @@
 // File: frontend/src/components/Card/TeamGrid.jsx
 // Renders the weekly schedule grid, local slate filters, and delegates prediction actions to its parent.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Card from './Card.jsx';
 import Star from './Star.jsx';
 import { useGameStars } from '../../hooks/useGameStars';
 import {
   buildMatchupKey,
   getGameWeek,
+  getGameSeason,
   normalizeMatchup,
 } from '../../utils/gameUtils.js';
 import { gameMatchesSearch, kickoffStatus, kickoffTime } from '../../utils/matchupDisplay.js';
+import { useGameDay, isLive } from '../../hooks/useGameDay.js';
 import './TeamGrid.css';
 
 const STATUS_FILTERS = [
@@ -109,9 +111,19 @@ export default function TeamGrid({
   const finder = useRef(null);
   const search = useRef(null);
   const safeGames = Array.isArray(games) ? games : [];
-  const now = useKickoffClock(safeGames);
-  const rows = safeGames.map((game) => ({
+  const first = !isLoading && safeGames[0];
+  const { scores, conditions } = useGameDay(getGameSeason(first), getGameWeek(first));
+  // Respect a broadcast reschedule in the kickoff filters and pick eligibility, too.
+  // Only copy the date. Scores never enter an action payload.
+  const scheduled = useMemo(() => safeGames.map(game => {
+    const update = scores.games[buildMatchupKey(game)];
+    if (!update || update.stale || kickoffTime(update.kickoff) == null) return game;
+    return { ...game, kickoff: update.kickoff };
+  }), [safeGames, scores.games]);
+  const now = useKickoffClock(scheduled);
+  const rows = scheduled.map((game) => ({
     game,
+    update: scores.games[buildMatchupKey(game)],
     starred: stars.games.has(buildMatchupKey(game)),
     status: getGameStatus(game, predictions, loading, errors),
     kickoff: kickoffStatus(game.kickoff, now),
@@ -119,11 +131,12 @@ export default function TeamGrid({
   const predictedCount = rows.filter((row) => row.status === 'predicted').length;
   const runningCount = rows.filter((row) => row.status === 'loading').length;
   const starCount = rows.filter((row) => row.starred).length;
-  const visible = rows.filter(({ game, status, kickoff, starred }) =>
+  const liveCount = rows.filter(row => isLive(row.update)).length;
+  const visible = rows.filter(({ game, status, kickoff, starred, update }) =>
     (!starredOnly || starred) &&
-    (kickoffFilter === 'all' || kickoffFilter === kickoff) &&
+    (kickoffFilter === 'all' || kickoffFilter === kickoff || (kickoffFilter === 'live' && isLive(update))) &&
     (statusFilter === 'all' || statusFilter === status) &&
-    gameMatchesSearch(game, searchQuery)
+    gameMatchesSearch({ ...game, stadium: update?.venue || game.stadium }, searchQuery)
   );
   if (order !== 'schedule') {
     // filter() produced a fresh list, so the parent schedule is never reordered.
@@ -142,7 +155,7 @@ export default function TeamGrid({
   const activeFilters = [
     starredOnly && 'Starred on this browser',
     statusFilter !== 'all' && STATUS_FILTERS.find(({ value }) => value === statusFilter)?.label,
-    kickoffFilter !== 'all' && { upcoming: 'Upcoming', past: 'Kickoff passed', unknown: 'Time TBD' }[kickoffFilter],
+    kickoffFilter !== 'all' && { live: 'Live now', upcoming: 'Upcoming', past: 'Kickoff passed', unknown: 'Time TBD' }[kickoffFilter],
   ].filter(Boolean);
   const hasActiveFilters = Boolean(searchQuery.trim()) || activeFilters.length > 0;
   const sortLabel = order !== 'schedule' ? GAME_ORDERS[order] : '';
@@ -312,6 +325,7 @@ export default function TeamGrid({
               <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
                 aria-label="Filter games by kickoff">
                 <option value="all">All kickoffs</option>
+                <option value="live">Live now ({liveCount})</option>
                 <option value="upcoming">Upcoming</option>
                 <option value="past">Kickoff passed</option>
                 {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
@@ -377,6 +391,10 @@ export default function TeamGrid({
                 }
               } : undefined}
               now={now}
+              gameUpdate={scores.games[key]}
+              scoreUnavailable={scores.failed || (!scores.loading && !scores.games[key])}
+              conditions={conditions.games[key]}
+              weatherLoading={conditions.loading}
               prediction={prediction}
               loading={isGameLoading}
               error={errorMessage}
@@ -386,6 +404,10 @@ export default function TeamGrid({
           );
         })}
       </div>
+      <p className="team-grid__sources">
+        Scores from <a href="https://www.espn.com/nfl/scoreboard" target="_blank" rel="noreferrer">ESPN</a>
+        {' · '}Weather from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> and ESPN
+      </p>
     </section>
   );
 }

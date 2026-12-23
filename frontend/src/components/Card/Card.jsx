@@ -2,6 +2,7 @@ import React from 'react';
 import styles from './Card.module.css';
 import ForecastActions from './ForecastActions.jsx';
 import Star from './Star.jsx';
+import GameWeather from './GameWeather.jsx';
 
 import { kickoffTime, showScore, teamName } from '../../utils/matchupDisplay.js';
 
@@ -156,8 +157,39 @@ const derivePredictionMeta = (prediction) => {
   };
 };
 
+const disrupted = { delayed: 'Delayed', suspended: 'Suspended', postponed: 'Postponed', canceled: 'Canceled' };
+const periodName = (period) => period > 5 ? `${period - 4}OT` : period === 5 ? 'OT' : period > 0 ? 'Q' + period : '';
+
+function scoreView(game) {
+  const state = game?.state;
+  if (!['live', 'halftime', 'final', 'suspended', 'delayed'].includes(state)) return null;
+  if (![game.away_score, game.home_score].every(n => Number.isInteger(n) && n >= 0 && n < 1000)) return null;
+  const period = periodName(game.period);
+  const live = state === 'live' || state === 'halftime';
+  const phase = state === 'final' ? (game.period > 4 ? 'Final / ' + period : 'Final')
+    : state === 'halftime' ? 'Halftime' : disrupted[state] || [period, game.clock].filter(Boolean).join(' · ') || 'In play';
+  const stale = game.stale && state !== 'final';
+  const label = stale ? 'Last score' : live ? 'Live score' : state === 'final' ? 'Final score' : 'Score at pause';
+  return { phase, state, label, live: live && !stale, stale };
+}
+
+// Only score changes draw attention. The clock never triggers an animation.
+function Points({ value, live }) {
+  const ref = React.useRef(null);
+  const previous = React.useRef(null);
+  React.useEffect(() => {
+    if (live && previous.current != null && value !== previous.current
+        && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      ref.current.animate?.([{ textShadow: '0 0 16px var(--success, #76fbd1)', scale: '1.12' },
+        { textShadow: 'none', scale: '1' }], { duration: 560, easing: 'ease-out' });
+    }
+    previous.current = live ? value : null;
+  }, [live, value]);
+  return <td ref={ref} className={styles.points}>{showScore(value)}</td>;
+}
+
 // Keep the row order away/home for assistive technology and mirror it on screen.
-function MatchupBoard({ matchup, teams, forecast, loading, error }) {
+function MatchupBoard({ matchup, teams, forecast, loading, error, score }) {
   const { hasScoreDetails, hasProbability, hasPrediction, complementary, awayPct } = forecast;
   const board = React.useRef(null);
   const rail = React.useRef(null);
@@ -182,22 +214,22 @@ function MatchupBoard({ matchup, teams, forecast, loading, error }) {
   return (
     <div className={styles.board} data-odds={hasProbability} ref={board}>
       <div className={styles.center} aria-hidden="true">
-        {hasScoreDetails ? (
-          <><span className={styles.projected}>Projected</span><span className={styles.dash} /></>
+        {score || hasScoreDetails ? (
+          <><span className={styles.projected}>{score?.phase ?? 'Projected'}</span><span className={styles.dash} /></>
         ) : <span className={styles.versus}>VS</span>}
       </div>
-      <table className={styles.scoreboard} aria-label={hasPrediction ? 'Forecast' : 'Teams'}>
-        {hasPrediction && (
+      <table className={styles.scoreboard} aria-label={score?.label ?? (hasPrediction ? 'Forecast' : 'Teams')}>
+        {(hasPrediction || score) && (
           <thead className={styles.srOnly}>
             <tr>
               <th scope="col">Team</th>
-              {hasProbability && <th scope="col">Win chance</th>}
-              {hasScoreDetails && <th scope="col">Projected score</th>}
+              {hasProbability && <th scope="col">{score ? 'Model win chance' : 'Win chance'}</th>}
+              {(score || hasScoreDetails) && <th scope="col">{score?.label ?? 'Projected score'}</th>}
             </tr>
           </thead>
         )}
         <tbody>
-          {teams.map(({ side, label, code, name, score, chance }) => (
+          {teams.map(({ side, label, code, name, score: points, chance }) => (
             <tr key={side} className={styles[side]}>
               <th scope="row">
                 <TeamLogoBadge teamCode={code} teamName={name} logoSrc={matchup[side + '_logo']} />
@@ -209,12 +241,12 @@ function MatchupBoard({ matchup, teams, forecast, loading, error }) {
                   {chance == null ? '—' : `${chance}%`}
                 </td>
               )}
-              {hasScoreDetails && <td className={styles.points}>{showScore(score)}</td>}
+              {(score || hasScoreDetails) && <Points live={score?.live} value={points} />}
             </tr>
           ))}
         </tbody>
       </table>
-      {hasProbability && <span className={styles.oddsLabel} aria-hidden="true">Win chance</span>}
+      {hasProbability && <span className={styles.oddsLabel} aria-hidden="true">{score ? 'Model win chance' : 'Win chance'}</span>}
       {complementary && (
         <div ref={rail} className={styles.split} aria-hidden="true"
           data-leader={awayPct === 50 ? 'even' : awayPct > 50 ? 'away' : 'home'}
@@ -279,6 +311,10 @@ export default function Card({
   loading = false,
   error,
   actualScore,
+  gameUpdate,
+  conditions,
+  weatherLoading,
+  scoreUnavailable,
   now = Date.now(),
   onClick,
   onReset,
@@ -289,23 +325,29 @@ export default function Card({
   const homeTeam = matchup.home_team ?? '';
   const awayFullName = teamName(awayTeam, matchup.away_name);
   const homeFullName = teamName(homeTeam, matchup.home_name);
-  const kickoff = kickoffTime(matchup.kickoff);
-  const kickoffHasPassed = kickoff != null && kickoff <= now;
+  const game = gameUpdate ?? (actualScore ? { state: 'final', ...actualScore } : null);
+  const score = scoreView(game);
+  const kickoff = kickoffTime(game?.stale ? null : game?.kickoff) ?? kickoffTime(matchup.kickoff);
+  const kickoffHasPassed = !!score || (kickoff != null && kickoff <= now);
+  const updated = kickoffTime(game?.updatedAt);
+  const badge = score?.stale ? 'Last score' : score?.live ? 'Live' : disrupted[game?.state]
+    || (!score && ['live', 'halftime', 'final'].includes(game?.state) ? 'Score pending' : null);
 
   const forecast = derivePredictionMeta(prediction);
   const { hasPrediction, homeScore, awayScore, homePct, awayPct } = forecast;
   const teams = [
-    { side: 'away', label: 'Away', code: awayTeam, name: awayFullName, score: awayScore, chance: awayPct },
-    { side: 'home', label: 'Home', code: homeTeam, name: homeFullName, score: homeScore, chance: homePct },
+    { side: 'away', label: 'Away', code: awayTeam, name: awayFullName, score: score ? game.away_score : awayScore, chance: awayPct },
+    { side: 'home', label: 'Home', code: homeTeam, name: homeFullName, score: score ? game.home_score : homeScore, chance: homePct },
   ];
   const savedLabel = hasPrediction && prediction.kind && !prediction.saveError
     ? `${prediction.kind === 'pregame' ? 'Pregame' : 'Replay'} · Saved` : null;
-  const actualHasScore = Number.isFinite(actualScore?.home_score) && Number.isFinite(actualScore?.away_score);
+
 
   const cardClassName = buildCardClassNames({ hasPrediction, loading, error });
   return (
     <article
       className={cardClassName}
+      data-game-state={score?.stale ? 'stale' : game?.state}
       aria-label={`${awayFullName} at ${homeFullName}`}
       style={{
         '--away-color': matchup.away_color, '--home-color': matchup.home_color,
@@ -332,7 +374,13 @@ export default function Card({
           )}
 
           <div className={styles.kickoffRow}>
-            {kickoff != null ? (
+            {badge ? (
+              <div className={styles.gameStamp}>
+                <strong data-live={!!score?.live}>{badge}</strong>
+                {score?.stale && updated != null ? <span>{localTime.format(updated)}</span>
+                  : kickoff != null && <span>{gameDate.format(kickoff)}</span>}
+              </div>
+            ) : kickoff != null ? (
               <time className={styles.kickoffTime} dateTime={new Date(kickoff).toISOString()}>
                 <span>{gameDate.format(kickoff)}</span>
                 <strong>{localTime.format(kickoff)}</strong>
@@ -354,15 +402,19 @@ export default function Card({
                 <Star filled={starred} />
               </button>
             )}
-            {kickoffHasPassed && <small>Kickoff passed</small>}
+            {kickoffHasPassed && !badge && !score && (
+              <small>{scoreUnavailable ? 'Score unavailable' : game?.state === 'scheduled'
+                ? 'Awaiting kickoff update' : 'Kickoff passed'}</small>
+            )}
           </div>
         </header>
 
-        <MatchupBoard matchup={matchup} teams={teams} forecast={forecast} loading={loading} error={error} />
-        {actualHasScore && (
-          <div className={styles.hint}>Final score · {awayTeam} {actualScore.away_score} · {homeTeam} {actualScore.home_score}</div>
-        )}
-        <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast}
+        <MatchupBoard matchup={matchup} teams={teams} forecast={forecast} loading={loading} error={error} score={score} />
+        <span className={styles.srOnly} aria-live="polite" aria-atomic="true">
+          {score && `${score.label}. ${awayTeam} ${game.away_score}, ${homeTeam} ${game.home_score}.`}
+        </span>
+        <GameWeather game={game} conditions={conditions} started={kickoffHasPassed} loading={weatherLoading} />
+        <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast} showingScore={!!score}
           loading={loading} error={error} kickoffHasPassed={kickoffHasPassed} onClick={onClick} onReset={onReset} />
       </div>
 

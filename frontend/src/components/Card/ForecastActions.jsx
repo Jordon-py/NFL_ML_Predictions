@@ -20,7 +20,7 @@ function ScoreSummary({ awayTeam, homeTeam, awayScore, homeScore }) {
 }
 
 // One focusable control survives request, retry and result. Bulk actions never take focus.
-export default function ForecastActions({ matchup, prediction, forecast, loading, error, kickoffHasPassed, onClick, onReset }) {
+export default function ForecastActions({ matchup, prediction, forecast, showingScore, loading, error, kickoffHasPassed, onClick, onReset }) {
   const [expanded, setExpanded] = React.useState(false);
   const [requested, setRequested] = React.useState(false);
   const panelId = React.useId();
@@ -73,7 +73,13 @@ export default function ForecastActions({ matchup, prediction, forecast, loading
         </div>
       )}
       <div className={styles.actionRow} data-ready={ready}>
-        {ready && hasBothScores && (
+        {ready && hasBothScores && showingScore && (
+          <div className={styles.comparison} aria-label="Model projection" role="group">
+            <span>Projected</span>
+            <strong>{matchup.away_team} {showScore(forecast.awayScore)} · {matchup.home_team} {showScore(forecast.homeScore)}</strong>
+          </div>
+        )}
+        {ready && hasBothScores && !showingScore && (
           <ScoreSummary awayTeam={matchup.away_team} homeTeam={matchup.home_team}
             awayScore={forecast.awayScore} homeScore={forecast.homeScore} />
         )}
@@ -103,6 +109,10 @@ export default function ForecastActions({ matchup, prediction, forecast, loading
       </div>
       {ready && (
         <div id={panelId} hidden={!open} className={styles.details}>
+          {showingScore && hasBothScores && (
+            <ScoreSummary awayTeam={matchup.away_team} homeTeam={matchup.home_team}
+              awayScore={forecast.awayScore} homeScore={forecast.homeScore} />
+          )}
           <ForecastNotes key={prediction.ts ?? prediction.timestamp ?? prediction.game_id}
             matchup={matchup} prediction={prediction} />
           {typeof onReset === 'function' && (

@@ -437,3 +437,18 @@ it("keeps browser-only predictions and public result requests free of profile da
     expect(summary).toMatchObject({ total_predictions: 3, resolved_games: 2, win_rate: 1 });
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('keeps a game visible after kickoff on the default slate', async () => {
+  const row = { season: 2026, week: 16, home_team: 'PHI', away_team: 'HOU',
+    kickoff: new Date(Date.now() - 2 * 3600_000).toISOString() };
+  const fetchMock = vi.fn(async () => jsonResponse([row]));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const { getNextWeekSchedule } = await import('./client.js');
+    const games = await getNextWeekSchedule();
+    expect(games[0]).toMatchObject(row);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/schedule/next-week?include_started=true');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

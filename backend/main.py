@@ -3739,7 +3739,8 @@ def _serialize_schedule_rows(
     return results
 
 
-def _schedule_response(season: Optional[int] = None, week: Optional[int] = None) -> List[Dict[str, Any]]:
+def _schedule_response(season: Optional[int] = None, week: Optional[int] = None,
+                       *, include_started: bool = False) -> List[Dict[str, Any]]:
     """Serialize one schedule slice into the frontend-facing response shape."""
     df = _load_schedule_dataframe(requested_season=season)
     if df is None or df.empty:
@@ -3747,7 +3748,9 @@ def _schedule_response(season: Optional[int] = None, week: Optional[int] = None)
         return []
 
     state.sync_game_scores(schedule_df=df)
-    week_df, target_season, target_week = _select_schedule_slice(df, season=season, week=week)
+    # Keep the last game of the week visible on the dashboard through overtime.
+    cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=7) if include_started else None
+    week_df, target_season, target_week = _select_schedule_slice(df, season=season, week=week, now_utc=cutoff)
     results = _serialize_schedule_rows(week_df, target_season, target_week)
     logging.info(
         "[Schedule] Returning %d games for season=%s week=%s",
@@ -3772,8 +3775,8 @@ app.get("/schedule/forecasts")(svc_runtime.get_week_forecasts)
 
 
 @app.get("/schedule/next-week", response_model=List[ScheduleGameResponse])
-def get_schedule() -> List[Dict[str, Any]]:
-    return _schedule_response()
+def get_schedule(include_started: bool = False) -> List[Dict[str, Any]]:
+    return _schedule_response(include_started=include_started)
 
 
 @app.get("/api/predict/next-week")
