@@ -25,10 +25,10 @@ The goal of this document is to explain the active configuration behavior, not e
 | `PREDICT_CACHE_MAX_ITEMS` | Prediction cache max entries | `1000` | `1000` |
 | `ENABLE_ADMIN` | Expose `/admin/*` routes | `false` | `true` |
 | `ADMIN_TOKEN` | Token for admin routes | empty | `<secret>` |
-| `OLLAMA_MODEL` | Premium AI model name | `gemma4:e4b` fallback in code | `gemma4:31b-cloud` |
-| `OLLAMA_API_KEY` | Bearer token for direct Ollama Cloud API access | empty; required for `https://ollama.com` | `<secret>` |
-| `OLLAMA_BASE_URL` | Comma-separated Ollama SDK hosts | local daemon unless configured | `https://ollama.com,http://localhost:11434` |
-| `OLLAMA_TIMEOUT_S` | Premium AI request timeout seconds | `15` in code, `300` in env example | `300` |
+| `OLLAMA_MODEL` | Hosted model ID, optional comma-separated alternatives | `gemma4:31b` on Cloud | `gemma4:31b` |
+| `OLLAMA_API_KEY` | Secret for direct hosted inference | Required on Cloud | Set in backend secrets |
+| `OLLAMA_BASE_URL` | SDK origin | Heroku uses Cloud, local development supports loopback | `https://ollama.com` |
+| `OLLAMA_TIMEOUT_S` | Total chat budget across model attempts | 15 seconds, capped at 18 | `15` |
 
 ## Runtime Path Resolution
 
@@ -79,15 +79,29 @@ Operational rule:
 
 ### Ollama Cloud
 
-Ollama's Python SDK should be configured with `host="https://ollama.com"` for
-direct cloud access. The SDK adds `/api` internally, while raw REST calls use
-`https://ollama.com/api`. Direct cloud calls require
-`Authorization: Bearer $OLLAMA_API_KEY`.
+Set `OLLAMA_API_KEY` in the Heroku application's config vars or a local backend environment.
+Keep credentials out of Vite variables, notebooks, source files, logs and chat.
+Use `OLLAMA_BASE_URL=https://ollama.com` and `OLLAMA_MODEL=gemma4:31b`.
+The [hosted API](https://docs.ollama.com/cloud/api) accepts bearer authentication.
+The SDK appends `/api/chat`. The client removes a legacy CLI suffix such as
+`-cloud` when using the hosted service. Check [available models](https://ollama.com/api/tags)
+before configuring an alternative. On a development machine, set the host to
+`http://localhost:11434`, choose an installed local model and unset the cloud key.
 
-When `OLLAMA_MODEL` contains a cloud model such as `gemma4:31b-cloud` and
-`OLLAMA_API_KEY` is set, the backend automatically tries `https://ollama.com`
-before the local daemon. Keep the API key only in `backend/.env` or deployment
-secrets, not in frontend env files.
+- Check `GET /status/ai` after a deploy. This returns configuration and the last transport
+  result on the current worker and never triggers inference. A restarted worker starts
+  as `untested`. Each worker can show a different last result.
+- For a real generation check, POST `{"message":"What is a touchdown?"}` as JSON to
+  `/premium/chat`. This uses provider quota. Verify `used_llm=true`, `provider=ollama_cloud`,
+  the served model and a relevant answer. A successful HTTP response alone can be a forecast fallback.
+- A `missing_key` or `unauthorized` response calls for checking the backend secret.
+  Check permissions for `forbidden`, the model ID for `model_unavailable` and usage for
+  `usage_required` or `rate_limited`. See [Ollama errors](https://docs.ollama.com/api/errors).
+  Provider messages and keys stay out of the status response.
+- Each worker allows four concurrent requests and 60 cloud requests per minute. A 429
+  starts a cooldown. Only model availability errors and selected server errors trigger
+  another configured model on the same host. Automatic commentary has a separate
+  shorter deadline. A failed generation leaves the original ML forecast intact.
 
 ## Frontend Variables
 
@@ -99,7 +113,7 @@ secrets, not in frontend env files.
 | `VITE_API_DEV` | Preferred local backend origin for dev and localhost preview | empty | `http://127.0.0.1:8000` |
 | `VITE_DEV_ENV` | Legacy alias for local builds | empty | `http://127.0.0.1:8000` |
 | `VITE_FORCE_PROD_API` | Force a localhost preview build to call the deployed backend | `false` | `true` |
-| `VITE_PREMIUM_API_TIMEOUT_MS` | Longer timeout for Premium AI explain/chat requests | `180000` | `180000` |
+| `VITE_PREMIUM_API_TIMEOUT_MS` | Longer timeout for Premium AI explain/chat requests | `25000` | `25000` |
 
 Important frontend note:
 
@@ -132,7 +146,7 @@ Recommended local value:
 ```env
 VITE_API_DEV=http://127.0.0.1:8000
 VITE_API_BASE_URL=https://nfl-predict-ecf5a5bd34fe.herokuapp.com
-VITE_PREMIUM_API_TIMEOUT_MS=180000
+VITE_PREMIUM_API_TIMEOUT_MS=25000
 VITE_FORCE_PROD_API=false
 ```
 

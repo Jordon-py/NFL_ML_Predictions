@@ -39,7 +39,6 @@ from dotenv import load_dotenv
 import numpy as np
 import joblib
 import pandas as pd
-import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -183,15 +182,9 @@ def _env_int_setting(name: str, default: int, *, minimum: Optional[int] = None) 
 PREDICT_CACHE_TTL_SEC = max(0, int(SETTINGS.predict_cache_ttl_sec))
 PREDICT_CACHE_MAX_ITEMS = max(50, int(SETTINGS.predict_cache_max_items))
 GAME_SCORE_SYNC_TTL_SEC = 900
-EXPERT_CONTEXT_TIMEOUT_S = _env_float_setting("EXPERT_CONTEXT_TIMEOUT_S", 4.0, minimum=1.0)
 # Keep optional commentary below the frontend's default 12s predict deadline.
 EXPERT_PREDICTION_BUDGET_S = min(8.0, _env_float_setting("EXPERT_PREDICTION_BUDGET_S", 6.0, minimum=0.1))
-EXPERT_INJURY_LIMIT = _env_int_setting("EXPERT_INJURY_LIMIT", 4, minimum=0)
-EXPERT_OLLAMA_TIMEOUT_S = _env_float_setting(
-    "EXPERT_OLLAMA_TIMEOUT_S",
-    _env_float_setting("OLLAMA_TIMEOUT_S", 75.0, minimum=5.0),
-    minimum=5.0,
-)
+EXPERT_OLLAMA_TIMEOUT_S = _env_float_setting("EXPERT_OLLAMA_TIMEOUT_S", 5.5, minimum=0.1)
 EXPERT_PREDICTION_ENABLED = str(os.getenv("EXPERT_PREDICTION_ENABLED", "true")).strip().lower() not in {
     "0",
     "false",
@@ -1633,10 +1626,10 @@ class PremiumExplainRequest(BaseModel):
         Pydantic validation only.
     """
 
-    home_team: str
-    away_team: str
-    season: int
-    week: int
+    home_team: str = Field(min_length=1, max_length=64)
+    away_team: str = Field(min_length=1, max_length=64)
+    season: int = Field(ge=1990, le=2100)
+    week: int = Field(ge=1, le=22)
 
 
 class PremiumChatRequest(BaseModel):
@@ -1650,8 +1643,9 @@ class PremiumChatRequest(BaseModel):
     """
 
     message: str = Field(..., min_length=1, max_length=2000)
-    season: Optional[int] = None
-    week: Optional[int] = None
+    season: Optional[int] = Field(None, ge=1990, le=2100)
+    week: Optional[int] = Field(None, ge=1, le=22)
+    follow_up_team: Optional[str] = Field(None, pattern=r"^[A-Z]{2,3}$")
 
 
 class PredictionResponse(BaseModel):
@@ -2119,261 +2113,6 @@ def _json_safe_records(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return safe_rows
 
 
-ESPN_TEAM_IDS: Dict[str, str] = {
-    "ARI": "22",
-    "ATL": "1",
-    "BAL": "33",
-    "BUF": "2",
-    "CAR": "29",
-    "CHI": "3",
-    "CIN": "4",
-    "CLE": "5",
-    "DAL": "6",
-    "DEN": "7",
-    "DET": "8",
-    "GB": "9",
-    "HOU": "34",
-    "IND": "11",
-    "JAX": "30",
-    "KC": "12",
-    "LAC": "24",
-    "LAR": "14",
-    "LV": "13",
-    "MIA": "15",
-    "MIN": "16",
-    "NE": "17",
-    "NO": "18",
-    "NYG": "19",
-    "NYJ": "20",
-    "PHI": "21",
-    "PIT": "23",
-    "SEA": "26",
-    "SF": "25",
-    "TB": "27",
-    "TEN": "10",
-    "WAS": "28",
-}
-
-
-def _https_ref(raw: Any) -> Optional[str]:
-    value = str(raw or "").strip()
-    if not value:
-        return None
-    if value.startswith("http://"):
-        value = "https://" + value[len("http://") :]
-    return value
-
-
-@lru_cache(maxsize=512)
-def _espn_get_json(url: str) -> Dict[str, Any]:
-    response = requests.get(url, timeout=EXPERT_CONTEXT_TIMEOUT_S)
-    response.raise_for_status()
-    payload = response.json()
-    return payload if isinstance(payload, dict) else {}
-
-
-def _record_stat_map(record_item: Dict[str, Any]) -> Dict[str, Any]:
-    stats: Dict[str, Any] = {}
-    for stat in record_item.get("stats") or []:
-        if not isinstance(stat, dict):
-            continue
-        key = str(stat.get("name") or stat.get("type") or "").strip()
-        if not key:
-            continue
-        stats[key] = {
-            "display": stat.get("displayValue"),
-            "value": stat.get("value"),
-        }
-    return stats
-
-
-def _record_stat(stats: Dict[str, Any], name: str) -> Any:
-    value = stats.get(name) or {}
-    return value.get("display") if isinstance(value, dict) else None
-
-
-async def _fetch_team_record_context(team_code: str, season: int) -> Dict[str, Any]:
-    team_id = ESPN_TEAM_IDS.get(_normalize_team_code(team_code))
-    if not team_id:
-        return {"team": team_code, "season": season, "available": False, "reason": "missing ESPN team id"}
-
-    url = (
-        "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/"
-        f"seasons/{int(season)}/types/2/teams/{team_id}/record?lang=en&region=us"
-    )
-    try:
-        data = await asyncio.to_thread(_espn_get_json, url)
-    except Exception as exc:
-        return {
-            "team": team_code,
-            "season": season,
-            "available": False,
-            "source": url,
-            "reason": str(exc).splitlines()[0],
-        }
-
-    items = [item for item in data.get("items") or [] if isinstance(item, dict)]
-    overall = next((item for item in items if str(item.get("name")).lower() == "overall"), None)
-    if not overall:
-        return {
-            "team": team_code,
-            "season": season,
-            "available": False,
-            "source": url,
-            "reason": "record not published",
-        }
-
-    stats = _record_stat_map(overall)
-    return {
-        "team": team_code,
-        "season": season,
-        "available": True,
-        "source": url,
-        "summary": overall.get("summary") or overall.get("displayValue"),
-        "win_percent": _record_stat(stats, "winPercent"),
-        "points_for_per_game": _record_stat(stats, "avgPointsFor"),
-        "points_against_per_game": _record_stat(stats, "avgPointsAgainst"),
-        "point_differential": _record_stat(stats, "pointDifferential") or _record_stat(stats, "differential"),
-        "playoff_seed_or_rank": _record_stat(stats, "playoffSeed"),
-        "division_record": _record_stat(stats, "divisionRecord"),
-        "conference_record": next(
-            (
-                item.get("summary") or item.get("displayValue")
-                for item in items
-                if str(item.get("name")).lower() == "vs. conf."
-            ),
-            None,
-        ),
-        "streak": _record_stat(stats, "streak"),
-    }
-
-
-async def _fetch_team_injury_context(team_code: str, season: int) -> Dict[str, Any]:
-    team_id = ESPN_TEAM_IDS.get(_normalize_team_code(team_code))
-    if not team_id:
-        return {"team": team_code, "season": season, "available": False, "reason": "missing ESPN team id"}
-
-    url = (
-        "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/"
-        f"teams/{team_id}/injuries?lang=en&region=us"
-    )
-    try:
-        data = await asyncio.to_thread(_espn_get_json, url)
-    except Exception as exc:
-        return {
-            "team": team_code,
-            "season": season,
-            "available": False,
-            "source": url,
-            "reason": str(exc).splitlines()[0],
-        }
-
-    injuries: List[Dict[str, Any]] = []
-    for item in (data.get("items") or [])[:EXPERT_INJURY_LIMIT]:
-        ref = _https_ref((item or {}).get("$ref"))
-        if not ref:
-            continue
-        try:
-            injury = await asyncio.to_thread(_espn_get_json, ref)
-            athlete_ref = _https_ref((injury.get("athlete") or {}).get("$ref"))
-            athlete = await asyncio.to_thread(_espn_get_json, athlete_ref) if athlete_ref else {}
-        except Exception:
-            continue
-        details = injury.get("details") or {}
-        injuries.append(
-            {
-                "player": athlete.get("displayName") or athlete.get("fullName"),
-                "status": injury.get("status") or injury.get("shortComment"),
-                "type": details.get("type"),
-                "location": details.get("location"),
-                "return_date": details.get("returnDate"),
-                "updated_at": injury.get("date"),
-            }
-        )
-
-    return {
-        "team": team_code,
-        "season": season,
-        "available": True,
-        "source": url,
-        "listed_count": int(data.get("count") or len(injuries)),
-        "sampled_count": len(injuries),
-        "injuries": injuries,
-        "note": "ESPN listed injuries are bounded to the first recent entries for prompt safety.",
-    }
-
-
-def _dataset_matchup_context(row_df: pd.DataFrame, score_full_df: pd.DataFrame) -> Dict[str, Any]:
-    row = _json_safe_row(row_df)
-    score_row = _json_safe_row(score_full_df)
-    wanted = (
-        "home_prior_win_pct_3",
-        "home_prior_win_pct_5",
-        "away_prior_win_pct_3",
-        "away_prior_win_pct_5",
-        "home_minus_away_win_pct_3",
-        "home_minus_away_win_pct_5",
-        "home_elo_pre",
-        "away_elo_pre",
-        "elo_diff_pre",
-        "home_prior_pf_avg_5",
-        "home_prior_pa_avg_5",
-        "away_prior_pf_avg_5",
-        "away_prior_pa_avg_5",
-        "home_prior_off_epa_per_play_5",
-        "away_prior_off_epa_per_play_5",
-        "home_prior_def_epa_per_play_5",
-        "away_prior_def_epa_per_play_5",
-        "home_vs_away_prior_games",
-        "home_vs_away_prior_wins",
-        "home_vs_away_prior_losses",
-        "home_vs_away_prior_win_pct",
-        "away_vs_home_prior_games",
-        "away_vs_home_prior_wins",
-        "away_vs_home_prior_losses",
-        "away_vs_home_prior_win_pct",
-    )
-    context = {key: row.get(key) for key in wanted if row.get(key) is not None}
-    if score_row.get(WIN_PROBA_FEATURE) is not None:
-        context[WIN_PROBA_FEATURE] = score_row.get(WIN_PROBA_FEATURE)
-    return context
-
-
-def _truncate_prompt_text(value: Any, *, limit: int = 6000) -> str:
-    text = str(value or "").strip()
-    if len(text) <= limit:
-        return text
-    return f"{text[:limit].rstrip()}... [truncated]"
-
-
-def _build_nfl_memory_matchup_context(
-    *,
-    home_team: str,
-    away_team: str,
-    season: int,
-    week: int,
-) -> Dict[str, Any]:
-    try:
-        from backend.ollama.memory import NFLMemory
-
-        dataset_path = os.getenv("NFL_DATASET_PATH")
-        if not dataset_path and state.dataset_path:
-            dataset_path = str(state.dataset_path)
-        memory = NFLMemory(csv_path=dataset_path)
-        question = f"{away_team} at {home_team} {int(season)} week {int(week)} matchup prediction"
-        return {
-            "available": True,
-            "source": str(memory.csv_path),
-            "data_summary": _truncate_prompt_text(memory.data_summary, limit=2000),
-            "relevant_context": _truncate_prompt_text(memory.relevant_context(question), limit=6000),
-        }
-    except Exception as exc:
-        return {
-            "available": False,
-            "reason": str(exc).splitlines()[0],
-        }
-
-
 def _model_prediction_snapshot(prediction: Dict[str, Any]) -> Dict[str, Any]:
     metrics = state.models_metadata.get("metrics", {}) if isinstance(state.models_metadata, dict) else {}
     regression = metrics.get("regression", {}) if isinstance(metrics, dict) else {}
@@ -2410,60 +2149,16 @@ def _model_prediction_snapshot(prediction: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-async def _build_expert_matchup_context(
-    *,
-    home_team: str,
-    away_team: str,
-    season: int,
-    week: int,
-    row_df: pd.DataFrame,
-    score_full_df: pd.DataFrame,
-) -> Dict[str, Any]:
-    previous_season = int(season) - 1
-    (
-        nfl_memory,
-        home_current_record,
-        away_current_record,
-        home_previous_record,
-        away_previous_record,
-        home_injuries,
-        away_injuries,
-    ) = await asyncio.gather(
-        asyncio.to_thread(
-            _build_nfl_memory_matchup_context,
-            home_team=home_team,
-            away_team=away_team,
-            season=season,
-            week=week,
-        ),
-        _fetch_team_record_context(home_team, season),
-        _fetch_team_record_context(away_team, season),
-        _fetch_team_record_context(home_team, previous_season),
-        _fetch_team_record_context(away_team, previous_season),
-        _fetch_team_injury_context(home_team, season),
-        _fetch_team_injury_context(away_team, season),
-    )
-    return {
-        "sources": ["backend dataset", "NFLMemory", "ESPN Core API"],
-        "dataset_matchup_context": _dataset_matchup_context(row_df, score_full_df),
-        "nfl_memory": nfl_memory,
-        "current_records": {
-            home_team: home_current_record,
-            away_team: away_current_record,
-        },
-        "previous_season_standings": {
-            home_team: home_previous_record,
-            away_team: away_previous_record,
-        },
-        "injuries": {
-            home_team: home_injuries,
-            away_team: away_injuries,
-        },
-    }
+async def _build_expert_matchup_context(*, home_team, away_team, season, week, row_df, score_full_df):
+    """Reuse the pregame snapshot. Current standings or injury feeds could leak later events."""
+    from backend.services.profile_scores import previous_form
+
+    form = previous_form(season, week, home_team, away_team)
+    return {"sources": ["NFL Predict"] + (["nflverse prior games"] if form else []), "recent_form": form}
 
 
 def _parse_expert_commentary(content: str) -> Dict[str, Any]:
-    """Only allow commentary through the LLM boundary, never model outputs."""
+    """Validate the requested shape ourselves. Hosted Ollama doesn't enforce JSON schemas."""
     from backend.ollama.client import strip_code_fences
 
     parsed = json.loads(strip_code_fences(content))
@@ -2477,82 +2172,25 @@ def _parse_expert_commentary(content: str) -> Dict[str, Any]:
     return {"used_llm": True, "reasoning": " ".join(clean), "reasoning_sentences": clean}
 
 
-async def _generate_expert_prediction(
-    *,
-    prediction: Dict[str, Any],
-    model_prediction: Dict[str, Any],
-    external_context: Dict[str, Any],
-    request: Optional[Request],
-) -> Dict[str, Any]:
-    if not EXPERT_PREDICTION_ENABLED:
-        return {"used_llm": False, "reason": "EXPERT_PREDICTION_ENABLED is disabled"}
+async def _generate_expert_prediction(*, prediction, model_prediction, external_context, request):
+    """Produce optional commentary from the same game facts as the interactive coach."""
+    from backend.ollama.coach import forecast_facts
 
-    try:
-        from backend.ollama.client import chat_once
-    except Exception as exc:
-        return {"used_llm": False, "reason": f"Ollama client unavailable: {str(exc).splitlines()[0]}"}
-
-    home_team = str(prediction.get("home_team") or "").upper()
-    away_team = str(prediction.get("away_team") or "").upper()
-    model = (os.getenv("OLLAMA_MODEL", "gemma4:31b-cloud").split(",")[0].strip() or "gemma4:31b-cloud")
-    host = os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_HOST") or "https://ollama.com"
-    prompt_payload = {
-        "task": "Explain the supplied NFL model forecast without changing it.",
-        "rules": [
-            "Return only valid JSON.",
-            "Use only the supplied data and call out important uncertainty.",
-            "Do not propose a different score, winner, probability, or confidence.",
-            "Write exactly three concise sentences for the explanation panel.",
-        ],
-        "output_schema": {"reasoning": ["sentence 1", "sentence 2", "sentence 3"]},
-        "matchup": {
-            "home_team": home_team,
-            "away_team": away_team,
-            "season": prediction.get("season"),
-            "week": prediction.get("week"),
-        },
-        "ml_model_output": model_prediction,
-        "ai_payload": prediction.get("ai_payload") or _prediction_ai_payload(prediction, request),
-        "external_context": external_context,
-    }
-    result = await chat_once(
-        host=host,
-        model=model,
-        timeout_s=EXPERT_OLLAMA_TIMEOUT_S,
-        messages=[
-            {
-                "role": "system",
-                "content": "Explain the NFL model forecast. Do not make or change predictions. Output JSON only.",
-            },
-            {"role": "user", "content": json.dumps(prompt_payload, default=str)},
-        ],
-    )
+    facts = forecast_facts(prediction)
+    if external_context.get("recent_form"):
+        facts["recent_form"] = external_context["recent_form"]
+    result = await get_nfl_agent().respond(
+        'Explain the edge, a comparison and a caveat. Output only JSON with the key "reasoning" '
+        'containing a list of exactly three short sentences of at most 200 characters each.',
+        facts, timeout_s=EXPERT_OLLAMA_TIMEOUT_S)
     if not result.get("ok"):
-        return {
-            "used_llm": False,
-            "model": model,
-            "host": host,
-            "reason": result.get("error") or "Ollama expert prediction failed",
-        }
-
+        return {"used_llm": False, "reason": result.get("error_code") or "unavailable"}
     try:
-        expert = _parse_expert_commentary(str(result.get("content") or ""))
-    except Exception as exc:
-        return {
-            "used_llm": False,
-            "model": result.get("model") or model,
-            "host": result.get("host") or host,
-            "reason": f"Invalid expert JSON: {str(exc).splitlines()[0]}",
-        }
-
-    expert.update(
-        {
-            "model": result.get("model") or model,
-            "host": result.get("host") or host,
-            "context_sources": external_context.get("sources", []),
-        }
-    )
-    return expert
+        commentary = _parse_expert_commentary(result["content"])
+    except (TypeError, ValueError):
+        return {"used_llm": False, "reason": "invalid_commentary"}
+    return {**commentary, "model": result["model"], "host": result["host"],
+            "context_sources": external_context.get("sources", [])}
 
 
 def _fallback_expert_prediction(prediction: Dict[str, Any], reason: str) -> Dict[str, Any]:
@@ -2567,11 +2205,7 @@ def _fallback_expert_prediction(prediction: Dict[str, Any], reason: str) -> Dict
         "confidence": display.get("confidence_score"),
         "confidence_percentage": int(round(float(display.get("confidence_score") or 0.0) * 100)),
         "predicted_winner": display.get("predicted_winner"),
-        "reasoning": (
-            "The displayed prediction is the ML model output because the expert LLM layer was unavailable. "
-            "The calibrated win classifier and neural score ensemble still produced the score and confidence. "
-            "Use the premium breakdown again after Ollama Cloud and context sources are reachable."
-        ),
+        "reasoning": None,
     }
 
 
@@ -2599,11 +2233,7 @@ async def _apply_expert_prediction_layer(
                 score_full_df=score_full_df,
             )
         except Exception:
-            external_context = {
-                "sources": ["backend dataset"],
-                "dataset_matchup_context": _dataset_matchup_context(row_df, score_full_df),
-                "warning": "External matchup context unavailable",
-            }
+            external_context = {"sources": ["NFL Predict"]}
         return await _generate_expert_prediction(
             prediction=prediction, model_prediction=model_prediction,
             external_context=external_context, request=request,
@@ -2624,11 +2254,13 @@ async def _apply_expert_prediction_layer(
                         "reasoning", "reasoning_sentences", "model", "host", "context_sources"
                     )}
                 )
+            else:
+                expert["reason"] = generated.get("reason") or "unavailable"
         except TimeoutError:
             expert["reason"] = "Expert commentary timed out"
             logging.info("[Predict] Optional commentary met its deadline")
         except Exception:
-            logging.warning("[Predict] Optional commentary failed", exc_info=True)
+            logging.warning("[Predict] Optional commentary failed")
 
     prediction["expert_prediction"] = expert
     prediction["expert_reasoning"] = expert.get("reasoning") if expert["used_llm"] else None
@@ -3260,103 +2892,6 @@ def _looks_like_slate_request(message: str) -> bool:
 def _schedule_team_code(game: Dict[str, Any], side: Literal["home", "away"]) -> str:
     raw = game.get(f"{side}_abbr") or game.get(f"{side}_team")
     return _normalize_team_code(str(raw or ""))
-
-
-async def _build_slate_prediction_context(
-    payload: PremiumChatRequest,
-    request: Request,
-) -> Dict[str, Any]:
-    """Build bounded prediction context for full-slate premium chat prompts."""
-    games = _schedule_response(season=payload.season, week=payload.week)
-    target_season = int(games[0]["season"]) if games else payload.season
-    target_week = int(games[0]["week"]) if games else payload.week
-
-    predictions: List[Dict[str, Any]] = []
-    errors: List[Dict[str, Any]] = []
-    for game in games:
-        home_team = _schedule_team_code(game, "home")
-        away_team = _schedule_team_code(game, "away")
-        if not home_team or not away_team:
-            errors.append({"game": game.get("game_id"), "error": "missing team code"})
-            continue
-        try:
-            prediction = await _predict_without_persist(
-                PredictRequest(
-                    home_team=home_team,
-                    away_team=away_team,
-                    season=int(game.get("season", target_season or 0)),
-                    week=int(game.get("week", target_week or 0)),
-                ),
-                request,
-            )
-            predictions.append(prediction)
-        except HTTPException as exc:
-            errors.append(
-                {
-                    "game": game.get("game_id"),
-                    "home_team": home_team,
-                    "away_team": away_team,
-                    "error": exc.detail,
-                }
-            )
-        except Exception as exc:
-            errors.append(
-                {
-                    "game": game.get("game_id"),
-                    "home_team": home_team,
-                    "away_team": away_team,
-                    "error": str(exc).splitlines()[0],
-                }
-            )
-
-    favorites = sorted(
-        [_summarize_prediction_for_slate(prediction) for prediction in predictions],
-        key=lambda row: float(row.get("favorite_win_probability") or 0.0),
-        reverse=True,
-    )
-    slate = _slate_payload(
-        season=target_season,
-        week=target_week,
-        request=request,
-        scope="weekly_slate",
-        game_count=len(games),
-    )
-    return {
-        "slate": slate,
-        "games": games,
-        "favorites": favorites,
-        "prediction_payloads": [
-            prediction.get("ai_payload") or _prediction_ai_payload(prediction, request)
-            for prediction in predictions
-        ],
-        "prediction_errors": errors,
-        "dataset_access": _dataset_access_payload(request),
-        "model_learning": _model_learning_payload(request),
-    }
-
-
-def _slate_chat_prompt(message: str, context: Dict[str, Any]) -> str:
-    slate_label = ((context.get("slate") or {}).get("label")) or "Unknown slate"
-    llm_context = {
-        "slate": context.get("slate"),
-        "favorites": context.get("favorites"),
-        "prediction_errors": context.get("prediction_errors"),
-        "dataset_access": context.get("dataset_access"),
-        "model_learning": context.get("model_learning"),
-    }
-    return (
-        "Answer the user's NFL slate request using only the structured JSON below. "
-        f"Start with this exact line: Slate: {slate_label}. "
-        "Then return one compact Markdown table with columns: Matchup, Favorite, "
-        "Projected Score, Win Probability, Confidence. "
-        "Sort by strongest favorite first. Keep the analyst summary to 2 sentences. "
-        "Mention the dataset hash and model-learning plot URL in one short Data Access line. "
-        "Do not say 'based on payloads processed in this session'; refer to the slate explicitly. "
-        "Do not invent games, injuries, stats, odds, or records.\n\n"
-        f"USER_REQUEST:\n{message}\n\n"
-        "STRUCTURED_CONTEXT_JSON:\n"
-        f"{json.dumps(llm_context, default=str, indent=2)}"
-    )
 
 
 def _extract_run_metrics(run_models_dir: Path) -> Dict[str, Any]:
@@ -4977,19 +4512,10 @@ def get_nfl_agent() -> Any:
         try:
             from backend.ollama.llm_ollama import NFLAgent
 
-            dataset_path = os.getenv("NFL_DATASET_PATH")
-            model = (os.getenv("OLLAMA_MODEL", "").split(",")[0].strip() or None)
-            host = os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_HOST")
-            _nfl_agent = NFLAgent(csv_path=dataset_path, model=model, host=host)
-        except Exception as exc:
-            logging.exception("[PremiumAI] Failed to initialize NFLAgent")
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "message": "Premium AI analyst is unavailable.",
-                    "reason": str(exc).splitlines()[0],
-                },
-            ) from exc
+            _nfl_agent = NFLAgent()
+        except Exception:
+            logging.warning("[PremiumAI] Analyst initialization failed")
+            raise HTTPException(503, "AI commentary is temporarily unavailable.") from None
     return _nfl_agent
 
 
@@ -5006,199 +4532,138 @@ async def _predict_without_persist(payload: PredictRequest, request: Request) ->
         request.state.skip_prediction_persist = previous_value
 
 
-def _parse_teams_from_message(message: str, valid_codes: Set[str]) -> Tuple[Optional[str], Optional[str]]:
-    words = [w.strip("?,.!:;()").upper() for w in message.split()]
-    found = []
-    for w in words:
-        if w in valid_codes and w not in found:
-            found.append(w)
+def ai_status() -> JSONResponse:
+    """Report configuration and the last provider call without making a billable probe."""
+    try:
+        from backend.ollama.client import status
+        info = status()
+    except Exception:
+        info = {"configured": False, "status": "unconfigured", "error_code": "client_unavailable"}
+    return JSONResponse({**info, "automatic_commentary": EXPERT_PREDICTION_ENABLED},
+                        headers={"Cache-Control": "no-store"})
 
-    nickname_map = {
-        "CHIEFS": "KC", "BILLS": "BUF", "PATRIOTS": "NE", "DOLPHINS": "MIA",
-        "JETS": "NYJ", "RAVENS": "BAL", "STEELERS": "PIT", "BROWNS": "CLE",
-        "BENGALS": "CIN", "TEXANS": "HOU", "COLTS": "IND", "JAGUARS": "JAX",
-        "TITANS": "TEN", "BRONCOS": "DEN", "RAIDERS": "LV", "CHARGERS": "LAC",
-        "COWBOYS": "DAL", "GIANTS": "NYG", "EAGLES": "PHI", "COMMANDERS": "WAS",
-        "PACKERS": "GB", "VIKINGS": "MIN", "BEARS": "CHI", "LIONS": "DET",
-        "FALCONS": "ATL", "SAINTS": "NO", "PANTHERS": "CAR", "BUCCANEERS": "TB",
-        "BUCS": "TB", "SEAHAWKS": "SEA", "RAMS": "LAR", "CARDINALS": "ARI",
-        "CARDS": "ARI", "49ERS": "SF", "NINERS": "SF",
+
+def _schedule_reply(slate, message):
+    return {"slate": slate, "reply": message, "source": "schedule", "used_llm": False,
+            "model_used": None, "has_prediction": False, "prediction": None}
+
+
+async def _coach_answer(question, facts, slate, *, prediction=None, favorites=None):
+    from backend.ollama.coach import score_line
+
+    try:
+        result = await get_nfl_agent().respond(question, facts)
+    except (HTTPException, TimeoutError):
+        result = {"ok": False, "error_code": "unavailable"}
+
+    ok = bool(result.get("ok") and result.get("content"))
+    reply = result.get("content") if ok else None
+    if prediction:
+        line = score_line(facts)
+        reply = line + ("\n" + reply if ok else "\nAI commentary is temporarily unavailable.")
+    elif favorites and not ok:
+        lines = [f"{g['matchup']} · {g['predicted_winner']} {g['favorite_win_probability']:.0%} to win"
+                 for g in favorites[:3]]
+        reply = "\n".join([*lines, "AI commentary is temporarily unavailable."])
+    elif not ok:
+        raise HTTPException(503, detail={"code": result.get("error_code", "unavailable"),
+                                        "message": "AI commentary is temporarily unavailable."})
+    return {
+        "reply": reply, "used_llm": ok, "source": "ollama" if ok else "forecast",
+        "model_used": result.get("model") if ok else None,
+        "provider": ("ollama_cloud" if result.get("host") == "https://ollama.com" else "ollama_local") if ok else None,
+        "latency_ms": result.get("latency_ms"), "error_code": result.get("error_code"),
+        "prediction": prediction, "has_prediction": prediction is not None,
+        "slate": slate, **({"favorites": favorites} if favorites is not None else {}),
     }
-    for word in words:
-        if word in nickname_map:
-            code = nickname_map[word]
-            if code not in found:
-                found.append(code)
 
-    if len(found) >= 2:
-        return found[0], found[1]
-    if len(found) == 1:
-        return found[0], None
-    return None, None
+
+async def _matchup_answer(question, game, request):
+    from backend.ollama.coach import forecast_facts
+    from backend.services.profile_scores import previous_form
+
+    # Same scorer as the card. Summary mode skips both storage and nested LLM calls.
+    raw = await _run_prediction(game, request, summary_only=True)
+    fields = ("season", "week", "game_id", "home_team", "away_team", "home_score", "away_score",
+              "home_win_probability", "away_win_probability", "point_diff", "predicted_total",
+              "prediction_source", "generated_at", "win_classifier_used", "mode")
+    prediction = {k: raw[k] for k in fields if k in raw}
+    prediction["predicted_winner"] = _prediction_display_fields(raw)["predicted_winner"]
+    facts = forecast_facts(raw)
+    form = previous_form(game.season, game.week, game.home_team, game.away_team)
+    if form:
+        facts["recent_form"] = form
+    slate = _slate_payload(season=game.season, week=game.week, game_count=1)
+    return await _coach_answer(question, facts, slate, prediction=prediction)
+
+
+def _scheduled_games(season, week):
+    games = _schedule_response(season=season, week=week, sync_scores=False)
+    return [game for game in games if (season is None or game["season"] == season)
+            and (week is None or game["week"] == week)]
+
+
+def _scheduled_match(games, teams):
+    matches = []
+    for game in games:
+        home, away = _schedule_team_code(game, "home"), _schedule_team_code(game, "away")
+        if home and away and teams.issubset({home, away}):
+            matches.append(PredictRequest(home_team=home, away_team=away,
+                                          season=game["season"], week=game["week"]))
+    return matches[0] if len(matches) == 1 else None
 
 
 async def explain_prediction_with_ai(payload: PremiumExplainRequest, request: Request) -> Dict[str, Any]:
-    """
-    Exposes a premium, context-rich AI breakdown of a prediction matchup.
-    Combines machine learning model predictions with historical metrics
-    and feeds it to the Gemma LLM for deep tactical commentary.
-    """
-    # 1. First, call the existing prediction logic or retrieve it
-    # We can invoke the `predict` endpoint directly!
-    pred_req = PredictRequest(
-        home_team=payload.home_team,
-        away_team=payload.away_team,
-        season=payload.season,
-        week=payload.week,
-    )
-    prediction = await _predict_without_persist(pred_req, request)
-
-    # 2. Get the NFLAgent
-    agent = get_nfl_agent()
-
-    # 3. Formulate a rich prompt integrating ML outputs
-    home_score = prediction.get("home_score", 0.0)
-    away_score = prediction.get("away_score", 0.0)
-    home_prob = prediction.get("home_win_probability", 0.5)
-    away_prob = prediction.get("away_win_probability", 0.5)
-    source = prediction.get("prediction_source", "model")
-    prediction_ai_payload = prediction.get("ai_payload") or _prediction_ai_payload(prediction, request)
-    slate_label = (prediction.get("slate") or {}).get("label") or f"{payload.season} Week {payload.week}"
-
-    question = (
-        f"Provide a concise premium analyst game breakdown for {payload.away_team} at {payload.home_team}.\n"
-        f"Start with this exact slate line: Slate: {slate_label}.\n"
-        f"Our machine learning model predicts a final score of: "
-        f"{payload.away_team} {away_score:.1f} - {payload.home_team} {home_score:.1f}.\n"
-        f"Predicted home win probability: {home_prob * 100:.1f}%, away win probability: {away_prob * 100:.1f}%.\n"
-        f"This is an ensemble ML prediction (source: {source}).\n"
-        "Use only the structured prediction payload below. Do not invent injuries, records, odds, or stats. "
-        "Return one compact prediction card, 2 to 3 key drivers from available fields, and 1 to 2 caveats.\n\n"
-        "PREDICTION_AI_PAYLOAD_JSON:\n"
-        f"{json.dumps(prediction_ai_payload, default=str, indent=2)}"
-    )
-
-    # 4. Generate the explanation
-    reply = await agent.ask(question)
-
-    return {
-        "reply": reply,
-        "prediction": prediction,
-        "ai_payload": prediction_ai_payload,
-        "slate": prediction.get("slate"),
-        "dataset_access": prediction.get("dataset_access"),
-        "model_learning": prediction.get("model_learning"),
-        "model_used": agent.model,
-        "host_used": agent.host,
-    }
+    teams = {_normalize_team_code(payload.home_team), _normalize_team_code(payload.away_team)}
+    games = _scheduled_games(payload.season, payload.week)
+    game = _scheduled_match(games, teams)
+    if not game or len(teams) != 2 or game.home_team != _normalize_team_code(payload.home_team):
+        raise HTTPException(422, "Check the home and away teams for this week.")
+    return await _matchup_answer("Explain the matchup, one useful comparison, and the main uncertainty.",
+                                 game, request)
 
 
 async def chat_with_premium_ai(payload: PremiumChatRequest, request: Request) -> Dict[str, Any]:
-    """
-    Exposes a conversational premium AI assistant.
-    If the message talks about specific teams, it injects their ML predictions and history!
-    """
-    message = payload.message.strip()
-    if not message:
-        raise HTTPException(status_code=400, detail="message is required.")
+    from backend.ollama.coach import team_mentions
 
-    # Initialize agent
-    agent = get_nfl_agent()
+    question = payload.message.strip()
+    if not question:
+        raise HTTPException(400, "message is required.")
+    teams = team_mentions(question, _load_team_metadata_map())
+    weekly = _looks_like_slate_request(question) or bool(re.search(
+        r"\b(closest|matchups|games|upsets|strongest|underdogs|predictions|rankings)\b", question, re.I))
+    if not teams and payload.follow_up_team and not weekly:
+        teams = {_normalize_team_code(payload.follow_up_team)}
 
-    # Extract teams if mentioned
-    valid_codes = set(state.valid_team_codes() if state.dataset is not None else [])
-    home_team, away_team = _parse_teams_from_message(message, valid_codes)
+    season, week = payload.season, payload.week
+    slate = _slate_payload(season=season, week=week) if season and week else None
+    if not teams and not weekly:
+        return await _coach_answer(question, {"season": season, "week": week}, slate)
 
-    prediction_info = None
-    enriched_context = ""
+    games = _scheduled_games(season, week)
+    if not games:
+        return _schedule_reply(slate, "I couldn't find games for that week. Try another week.")
+    season, week = games[0]["season"], games[0]["week"]
+    slate = _slate_payload(season=season, week=week)
+    if teams:
+        game = _scheduled_match(games, teams)
+        if not game:
+            return _schedule_reply(slate, f"No single game matches those teams in {season} Week {week}. "
+                                          "Try one team or choose a different week.")
+        return await _matchup_answer(question, game, request)
 
-    if _looks_like_slate_request(message) and not (home_team and away_team):
-        slate_context = await _build_slate_prediction_context(payload, request)
-        reply = await agent.ask(_slate_chat_prompt(message, slate_context))
-        return {
-            "reply": reply,
-            "has_prediction": bool(slate_context.get("prediction_payloads")),
-            "prediction": None,
-            "slate": slate_context.get("slate"),
-            "favorites": slate_context.get("favorites"),
-            "prediction_payloads": slate_context.get("prediction_payloads"),
-            "prediction_errors": slate_context.get("prediction_errors"),
-            "dataset_access": slate_context.get("dataset_access"),
-            "model_learning": slate_context.get("model_learning"),
-            "model_used": agent.model,
-            "host_used": agent.host,
-        }
-
-    # If two teams are found, try to run an ML prediction for the matchup to enrich the chat context!
-    if home_team and away_team:
-        try:
-            # Default to upcoming or latest season/week if not provided
-            season = payload.season
-            week = payload.week
-            if season is None or week is None:
-                # Find the latest matching game in the dataset to get a context season/week
-                df = state.dataset
-                if df is not None:
-                    matches = df[
-                        ((df["home_team"] == home_team) & (df["away_team"] == away_team)) |
-                        ((df["home_team"] == away_team) & (df["away_team"] == home_team))
-                    ]
-                    if not matches.empty:
-                        latest = matches.sort_values(["season", "week"], ascending=False).iloc[0]
-                        season = int(latest["season"])
-                        week = int(latest["week"])
-                    else:
-                        season = 2026
-                        week = 1
-                else:
-                    season = 2026
-                    week = 1
-
-            # Predict
-            pred_req = PredictRequest(
-                home_team=home_team,
-                away_team=away_team,
-                season=season,
-                week=week,
-            )
-            prediction = await _predict_without_persist(pred_req, request)
-            prediction_info = prediction
-
-            # Build context
-            prediction_ai_payload = prediction.get("ai_payload") or _prediction_ai_payload(prediction, request)
-            slate_label = (prediction.get("slate") or {}).get("label") or f"{season} Week {week}"
-            enriched_context = (
-                f"\n[SYSTEM NOTICE: Our ML model predicted the matchup {away_team} at {home_team} "
-                f"for {slate_label} as: "
-                f"{away_team} {prediction.get('away_score', 0.0):.1f} - {home_team} {prediction.get('home_score', 0.0):.1f} "
-                f"with a home win probability of {prediction.get('home_win_probability', 0.5)*100:.1f}%. "
-                f"Start with `Slate: {slate_label}`. Use this structured prediction payload and do not invent unavailable facts:\n"
-                f"{json.dumps(prediction_ai_payload, default=str)}]"
-            )
-        except Exception as e:
-            logging.warning("Premium context enrichment failed: %s", e)
-
-    # Run ask with the enriched prompt
-    full_prompt = message
-    if enriched_context:
-        full_prompt += enriched_context
-
-    reply = await agent.ask(full_prompt)
-
-    return {
-        "reply": reply,
-        "has_prediction": prediction_info is not None,
-        "prediction": prediction_info,
-        "slate": prediction_info.get("slate") if isinstance(prediction_info, dict) else None,
-        "dataset_access": (
-            prediction_info.get("dataset_access") if isinstance(prediction_info, dict) else _dataset_access_payload(request)
-        ),
-        "model_learning": (
-            prediction_info.get("model_learning") if isinstance(prediction_info, dict) else _model_learning_payload(request)
-        ),
-        "model_used": agent.model,
-        "host_used": agent.host,
-    }
+    # The same read-only, ML-only path used by the dashboard shortcuts. One chat for the week.
+    forecasts = await get_week_forecasts(request, season, week)
+    favorites = forecasts["favorites"]
+    closest = "closest" in question.lower()
+    favorites.sort(key=lambda g: g["projected_margin"] if closest else -g["favorite_win_probability"])
+    if not favorites:
+        return _schedule_reply(slate, "There are no forecasts for these games yet.")
+    facts = {"season": season, "week": week, "scheduled": len(games), "forecasts": [
+        {"matchup": g["matchup"], "projected_score": g["projected_score"],
+         "favorite": g["predicted_winner"], "win_percent": round(100*g["favorite_win_probability"], 1),
+         "margin": round(g["projected_margin"], 1)} for g in favorites[:20]]}
+    return await _coach_answer(question, facts, forecasts["slate"], favorites=favorites)
 
 
 # -------------------------------------------------------------------

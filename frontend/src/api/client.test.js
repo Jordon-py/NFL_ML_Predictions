@@ -360,12 +360,12 @@ it("keeps premium explain requests open past the default API timeout", async () 
     expect(settled).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(168000);
+    await vi.advanceTimersByTimeAsync(13000);
 
     await expect(request).rejects.toMatchObject({
       name: "HttpError",
       status: 408,
-      message: "Request timed out after 180s",
+      message: "Request timed out after 25s",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   } finally {

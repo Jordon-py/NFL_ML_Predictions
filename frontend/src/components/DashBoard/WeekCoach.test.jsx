@@ -117,3 +117,31 @@ it("keeps server instructions out of the conversation and rejects a different we
   await screen.findByRole("alert");
   expect(screen.queryByText("Wrong week")).toBeNull();
 });
+
+it("labels live cloud answers and follows a matchup without triggering a second pick prompt", async () => {
+  const prediction = { season: 2026, week: 16, away_team: 'HOU', home_team: 'PHI' };
+  const result = { used_llm: true, provider: "ollama_cloud", has_prediction: true, prediction };
+  premiumChat.mockResolvedValueOnce({ ...result, reply: "Houston has the edge." })
+    .mockResolvedValueOnce({ ...result, reply: "A close finish is possible." });
+  const onForecast = vi.fn();
+  render(<WeekCoach season={2026} week={16} userId="fan" onForecast={onForecast} />);
+  fireEvent.click(button("Ask AI Coach"));
+  for (const value of ["Houston at Philadelphia", "Why?"]) {
+    fireEvent.change(field(), { target: { value } });
+    fireEvent.click(button("Send"));
+    await waitFor(() => expect(button("Closest games").disabled).toBe(false));
+  }
+  expect(screen.getAllByText("Coach · Ollama Cloud")).toHaveLength(2);
+  expect(premiumChat.mock.lastCall).toEqual(["Why?", 2026, 16, "fan", "HOU"]);
+  expect(onForecast).toHaveBeenCalledTimes(1);
+});
+
+it("labels an ML fallback instead of passing it off as a generated answer", async () => {
+  premiumChat.mockResolvedValue({ used_llm: false, source: "forecast", reply: "BUF 27 – KC 21" });
+  render(<WeekCoach season={2026} week={16} userId="fan" />);
+  fireEvent.click(button("Ask AI Coach"));
+  fireEvent.change(field(), { target: { value: "Bills" } });
+  fireEvent.click(button("Send"));
+  await screen.findByText("Model forecast");
+  expect(screen.queryByText(/Coach · Ollama Cloud/)).toBeNull();
+});

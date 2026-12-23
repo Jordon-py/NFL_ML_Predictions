@@ -113,10 +113,10 @@ const ENDPOINT_SUPPORT = {
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 12000;
-const DEFAULT_PREMIUM_REQUEST_TIMEOUT_MS = 180000;
+const DEFAULT_PREMIUM_REQUEST_TIMEOUT_MS = 25000;
 const REQUEST_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS ?? DEFAULT_REQUEST_TIMEOUT_MS);
-const PREMIUM_REQUEST_TIMEOUT_MS = Number(
-  import.meta.env.VITE_PREMIUM_API_TIMEOUT_MS ?? DEFAULT_PREMIUM_REQUEST_TIMEOUT_MS,
+const PREMIUM_REQUEST_TIMEOUT_MS = Math.min(28000,
+  Number(import.meta.env.VITE_PREMIUM_API_TIMEOUT_MS) || DEFAULT_PREMIUM_REQUEST_TIMEOUT_MS,
 );
 const RETRY_ATTEMPTS = Number(import.meta.env.VITE_API_RETRY_ATTEMPTS ?? 1);
 const FALLBACK_LOG_THROTTLE_MS = 60000;
@@ -1069,9 +1069,10 @@ export function getWeekForecasts(season, week) {
   return fetchJson(`/schedule/forecasts?${params}`, { retryAttempts: 0, timeoutMs: 25000 });
 }
 
-export async function premiumChat(message, season = null, week = null, userId = null) {
+export async function premiumChat(message, season = null, week = null, userId = null, followUpTeam = null) {
   const body = {
     message,
+    ...(followUpTeam ? { follow_up_team: followUpTeam } : {}),
     season: season ? Number(season) : null,
     week: week ? Number(week) : null,
   };
