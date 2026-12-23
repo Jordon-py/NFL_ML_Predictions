@@ -132,8 +132,30 @@ def test_provider_errors_are_redacted_and_truthful(calls, code, reason):
     assert data["prediction"]["home_score"] == PRED["home_score"] and data["source"] == "forecast"
     assert "secret" not in json.dumps(data)
     assert chat("What is a touchdown?").status_code == 503
-    assert len(calls["requests"]) == (1 if code == 429 else 2)
+    assert len(calls["requests"]) == (1 if code in (402, 429) else 2)
     assert api.get("/status/ai").json()["error_code"] == reason
+
+
+def test_usage_pause_preserves_the_forecast_and_recovers_automatically(calls):
+    calls["codes"] = [402]
+    for _ in range(2):
+        reply = chat("Texans at Eagles").json()
+        assert reply["source"] == "forecast" and reply["error_code"] == "usage_required"
+        assert "HOU ahead by 6 points" in reply["reply"]
+        assert "80% range for combined points is 24–56" in reply["reply"]
+    assert len(calls["requests"]) == 1
+    until, reason = client._retry_after[client.CLOUD]
+    client._retry_after[client.CLOUD] = (until - 61, reason)
+    assert chat("Texans at Eagles").json()["used_llm"]
+    assert len(calls["requests"]) == 2
+    assert api.get("/status/ai").json()["status"] == "available"
+
+
+def test_fallback_never_invents_an_interval_or_breaks_a_rounded_tie():
+    from backend.ollama.coach import forecast_facts, forecast_summary
+    facts = forecast_facts(dict(PRED, explanation_fields={}, home_score=22.2))
+    summary = forecast_summary(facts)
+    assert "even after rounding" in summary and "80%" not in summary
 
 
 def test_cloud_setup_without_a_key_never_attempts_a_call(calls, monkeypatch):

@@ -4549,7 +4549,7 @@ def _schedule_reply(slate, message):
 
 
 async def _coach_answer(question, facts, slate, *, prediction=None, favorites=None):
-    from backend.ollama.coach import score_line
+    from backend.ollama.coach import forecast_summary, score_line
 
     try:
         result = await get_nfl_agent().respond(question, facts)
@@ -4560,7 +4560,7 @@ async def _coach_answer(question, facts, slate, *, prediction=None, favorites=No
     reply = result.get("content") if ok else None
     if prediction:
         line = score_line(facts)
-        reply = line + ("\n" + reply if ok else "\nAI commentary is temporarily unavailable.")
+        reply = line + "\n" + (reply if ok else forecast_summary(facts))
     elif favorites and not ok:
         lines = [f"{g['matchup']} · {g['predicted_winner']} {g['favorite_win_probability']:.0%} to win"
                  for g in favorites[:3]]

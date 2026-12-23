@@ -187,8 +187,9 @@ async def chat_once(*, messages, host=None, model=None, timeout_s=None, api_key=
         return finish("missing_key")
     if not messages or sum(len(str(m.get("content", ""))) for m in messages) > 16000:
         return finish("input_limit", record=False)
-    if _retry_after.get(target, 0) > started:
-        return finish("rate_limited", record=False)
+    until, reason = _retry_after.get(target, (0, None))
+    if until > started:
+        return finish(reason, record=False)
 
     # Bound work on this public API without keeping IPs or account identifiers.
     while _starts and _starts[0] <= started - 60:
@@ -212,7 +213,10 @@ async def chat_once(*, messages, host=None, model=None, timeout_s=None, api_key=
                             if response.status_code == 429:
                                 raw = response.headers.get("retry-after", "")
                                 delay = int(raw) if raw.isdigit() and len(raw) <= 9 else 30
-                                _retry_after[target] = time.monotonic() + delay
+                                _retry_after[target] = (time.monotonic() + delay, "rate_limited")
+                            elif response.status_code == 402:
+                                # One failed request can otherwise repeat across an entire slate.
+                                _retry_after[target] = (time.monotonic() + 60, "usage_required")
                         session.event_hooks["response"].append(backoff)
                         reply = await sdk.chat(
                             model=candidate, messages=messages, stream=False,

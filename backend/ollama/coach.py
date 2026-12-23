@@ -70,6 +70,23 @@ def score_line(facts):
     return f"{away} {scores[away]} – {home} {scores[home]} · {edge}"
 
 
+def forecast_summary(facts):
+    """Derive a short, labeled fallback without generating an explanation."""
+    away, home = facts["away"], facts["home"]
+    scores = facts["projected_score"]
+    gap = abs(scores[away] - scores[home])
+    if gap:
+        leader = away if scores[away] > scores[home] else home
+        line = f"The projected score puts {leader} ahead by {gap} point{'s' if gap != 1 else ''}."
+    else:
+        line = "The projected scores are even after rounding."
+    interval = facts.get("total_points_80_percent_range")
+    if interval:
+        low, high = interval
+        line += f" The model’s 80% range for combined points is {low:g}–{high:g}."
+    return line + "\nAI commentary is temporarily unavailable."
+
+
 def messages(question, facts):
     # Keep instructions distinct from user text. Never send profile IDs or other chat sessions.
     instructions = SYSTEM

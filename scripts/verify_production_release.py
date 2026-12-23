@@ -101,14 +101,15 @@ def main():
             result = check(lambda path: read_json(origin, path, args.timeout),
                            args.expected_id, args.expected_bundle, args.expected_release,
                            args.expected_sha.lower() if args.expected_sha else None)
-            if args.expected_id in {"nfl-2026-12-21-w14-v4", "nfl-2026-12-22-w14-v4-coach"}:
+            coach_release = args.expected_id in {"nfl-2026-12-22-w14-v4-coach", "nfl-2026-12-22-w14-v4-coach-2"}
+            if args.expected_id == "nfl-2026-12-21-w14-v4" or coach_release:
                 from datetime import datetime, timezone
                 kickoff = datetime(2026, 12, 25, 1, 15, tzinfo=timezone.utc)
                 result.update(check_forward(lambda path: read_json(origin, path, args.timeout),
                                             probe=datetime.now(timezone.utc) < kickoff))
                 if result.get("v4_games", 16) != 16:
                     raise ValueError("Week 16 schedule is incomplete")
-            if args.expected_id == "nfl-2026-12-22-w14-v4-coach":
+            if coach_release:
                 ai = read_json(origin, "/status/ai", args.timeout)
                 if ai.get("provider") != "ollama_cloud":
                     raise ValueError("Expected the hosted Ollama provider")
