@@ -46,3 +46,12 @@ def test_seed_fallback_no_key(monkeypatch):
     monkeypatch.delenv('YOUTUBE_API_KEY',raising=False)
     monkeypatch.setattr(h,'seed_catalog',lambda:[VIDEO])
     assert asyncio.run(h.catalog())==([VIDEO],'cached')
+
+
+def test_primary_recap_prefers_embeddable_and_rejects_other_games(monkeypatch):
+    async def cat():
+        return [{**VIDEO, 'video_id':'abcdefghijk', 'embeddable':False}, VIDEO,
+                {**VIDEO, 'title':TITLE.replace('Week 15','Week 16')}], 'ready'
+    monkeypatch.setattr(h, 'catalog', cat)
+    assert asyncio.run(h.matchup_highlights(2026,15,'NE','KC'))['videos'] == [dict(video_id=VIDEO['video_id'],title=TITLE,embeddable=True)]
+    assert asyncio.run(h.matchup_highlights(2026,15,'NYJ','KC'))['videos'] == []
