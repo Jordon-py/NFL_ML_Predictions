@@ -129,7 +129,10 @@ async def matchup_highlights(season: int = Query(ge=1999, le=2100),
     if away not in TEAMS or home not in TEAMS or away == home:
         raise HTTPException(422, "Choose two different NFL teams")
     videos, status = await catalog()
+    candidates = [v for v in videos if valid_video(v) and matching(v["title"], away, home, season, week)]
+    # Prefer an embeddable official recap, then the latest publication; stable tie-break.
+    candidates.sort(key=lambda v: (v.get("embeddable") is True, v.get("published_at") or "", v["video_id"]), reverse=True)
     result = [{"video_id": v["video_id"], "title": v["title"], "embeddable": v.get("embeddable") is True}
-              for v in videos if valid_video(v) and matching(v["title"], away, home, season, week)]
+              for v in candidates[:1]]
     return {"season": season, "week": week, "away_team": away, "home_team": home,
-            "status": status, "videos": result[:2]}
+            "status": status, "videos": result}
