@@ -5,7 +5,7 @@ import TeamGrid from './TeamGrid.jsx';
 import { getGameDay } from '../../api/client.js';
 import { refreshAfter, useGameDay } from '../../hooks/useGameDay.js';
 
-vi.mock('../../api/client.js', () => ({ getGameDay: vi.fn(), getPremiumExplanation: vi.fn() }));
+vi.mock('../../api/client.js', () => ({ getGameDay: vi.fn(), getPremiumExplanation: vi.fn(), getMatchupHighlights: vi.fn(async match => ({ ...match, videos: [] })) }));
 const fixture = {
   home_team: 'PHI', away_team: 'HOU', season: 2026, week: 16,
   kickoff: '2026-12-25T01:15:00Z', venue: 'Lincoln Financial Field', roof: 'outdoor',
