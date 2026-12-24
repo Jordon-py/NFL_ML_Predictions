@@ -30,6 +30,18 @@ class ErrorBoundary extends Component {
   componentDidCatch(error, errorInfo) {
     this.setState({ error, errorInfo });
     console.error("ErrorBoundary caught an error", error, errorInfo);
+    // Recover once per tab from a stale deployment chunk; never loop on failure.
+    if (/MIME type|dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk/i.test(String(error))) {
+      try {
+        const key = 'nfl-predict:chunk-recovery';
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        // Manual retry remains available when storage is disabled.
+      }
+    }
   }
 
   render() {
@@ -37,6 +49,7 @@ class ErrorBoundary extends Component {
       return (
         <div className="error-boundary-container">
           <h2>Something went wrong.</h2>
+          <button type="button" onClick={() => window.location.reload()}>Reload app</button>
           {this.state.error && (
             <div className="error-summary">
               <strong>Error:</strong> {this.state.error.toString()}
