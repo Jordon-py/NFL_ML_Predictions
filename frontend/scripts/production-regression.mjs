@@ -57,6 +57,7 @@ await check('production video playback (requires accessible matchup fixture)', a
     const page = await context.newPage();
     await page.goto(new URL(videoPath, base).href);
     if (process.env.VIDEO_OPEN_SELECTOR) await page.locator(process.env.VIDEO_OPEN_SELECTOR).first().click({ timeout: 20000 });
+    else await page.getByRole('button', { name: /^Play / }).first().click({ timeout: 30000 });
     const player = page.locator('iframe[src*="youtube.com/embed/"], iframe[src*="youtube-nocookie.com/embed/"]').first();
     await player.waitFor({ timeout: 30000 });
     const src = new URL(await player.getAttribute('src'), base);
