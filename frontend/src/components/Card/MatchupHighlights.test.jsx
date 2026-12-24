@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MatchupHighlights from './MatchupHighlights.jsx';
 import { getMatchupHighlights } from '../../api/client.js';
 vi.mock('../../api/client.js',()=>({getMatchupHighlights:vi.fn()}));
 const game={season:2026,week:15,away_team:'NE',home_team:'KC'};
 const video={video_id:'twapPFezhe0',title:'Patriots vs Chiefs Game Highlights',embeddable:true};
+afterEach(cleanup);
 beforeEach(()=>vi.clearAllMocks());
 it('requests metadata only for final cards',()=>{
   getMatchupHighlights.mockResolvedValue({...game,videos:[]});
