@@ -1027,6 +1027,13 @@ export function getGameDay(feed, season, week, signal) {
   });
 }
 
+export function getMatchupHighlights({ season, week, away_team, home_team }, signal) {
+  const params = new URLSearchParams({ season, week, away_team, home_team });
+  return fetchJson(`/schedule/highlights?${params}`, {
+    signal, retryAttempts: 0, cache: "no-store", timeoutMs: 20000,
+  });
+}
+
 export function getCompletedScores(season) {
   return fetchJson(`/schedule/results?season=${Number(season)}`, { retryAttempts: 0 });
 }
