@@ -77,23 +77,25 @@ def check_forward(read, probe=False):
     return result
 
 
-def check_verified(read, probe=True):
+def check_verified(read, probe=True, version="v5"):
     """Check the actual scorer and an entire future slate, including silent fallback."""
-    path = Path(__file__).resolve().parents[1] / "backend/models/matchup_scores_v5.json"
+    path = Path(__file__).resolve().parents[1] / f"backend/models/matchup_scores_{version}.json"
     expected = hashlib.sha256(path.read_bytes()).hexdigest()
     model = read("/status/models").get("matchup_scorer") or {}
-    required = dict(configured="matchup-v5", forward_enabled=True, training_season=2026,
+    required = dict(configured=f"matchup-{version}", forward_enabled=True, training_season=2026,
                     through_week=16, season_finals=239, fit_games=4602, retrieval_games=1900,
                     calibration_games=1868, sha256=expected)
+    if version == "v6":
+        required.update(w1_games=1900, w2_games=1394, latest_game="2026_16_JAX_DAL")
     if any(model.get(k) != v for k,v in required.items()):
         raise ValueError("Missing or incorrect Week 16 scorer")
     if probe:
         slate = read("/schedule/forecasts?season=2026&week=17").get("favorites", [])
         ids = {item.get("game_id") for item in slate}
         if (len(slate) != 16 or len(ids) != 16 or not all(ids)
-                or any(not str(item.get("prediction_source")).endswith("+matchup-v5") for item in slate)):
+                or any(not str(item.get("prediction_source")).endswith(f"+matchup-{version}") for item in slate)):
             raise ValueError("Incomplete or mixed Week 17 forecasts")
-        required["v5_games"] = len(slate)
+        required[f"{version}_games"] = len(slate)
     return required
 
 
@@ -123,11 +125,11 @@ def main():
             result = check(lambda path: read_json(origin, path, args.timeout),
                            args.expected_id, args.expected_bundle, args.expected_release,
                            args.expected_sha.lower() if args.expected_sha else None)
-            if args.expected_id == "nfl-2026-12-28-w16-v5":
+            if args.expected_id in {"nfl-2026-12-28-w16-v5", "nfl-2026-12-28-w16-v6"}:
                 from datetime import datetime, timezone
                 kickoff = datetime(2027, 1, 1, 1, 15, tzinfo=timezone.utc)
                 result.update(check_verified(lambda path: read_json(origin, path, args.timeout),
-                                             probe=datetime.now(timezone.utc) < kickoff))
+                                             probe=datetime.now(timezone.utc) < kickoff, version=args.expected_id[-2:]))
             coach_release = args.expected_id in {"nfl-2026-12-22-w14-v4-coach", "nfl-2026-12-22-w14-v4-coach-2"}
             game_day = args.expected_id == "nfl-2026-12-23-w14-v4-gameday"
             if args.expected_id == "nfl-2026-12-21-w14-v4" or coach_release or game_day:

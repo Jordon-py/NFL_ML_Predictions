@@ -86,6 +86,7 @@ def attach_context(rows, games, as_of):
         # Past or late schedule pulls cannot supply time-travelled prices or starters.
         timely = as_of <= row["cutoff"]
         qh, qa = projected[key] if timely else (None, None)
+        row["pre_home_qb_id"], row["pre_away_qb_id"] = qh, qa
         h, a = shock(key[2], qh), shock(key[3], qa)
         row["forward"] = dict(qb_total=h+a, qb_margin=h-a, timely=timely,
                               qb_pair_known=pd.notna(qh) and pd.notna(qa))

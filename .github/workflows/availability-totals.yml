@@ -86,7 +86,7 @@ jobs:
               print("\n| Model | Total MAE | Team MAE | Brier |\n|---|---:|---:|---:|")
               for name, m in grade["pooled"].items():
                   print(f"| {name} | {m['total_mae']:.3f} | {m['team_mae']:.3f} | {m['brier']} |")
-          print("\nProduction stays on v5. Review and release are separate.")
+          print("\nThe reference stays on v5. This comparison cannot deploy models.")
           PY
       - name: Preserve the append-only comparison archive
         if: github.ref == 'refs/heads/master'
