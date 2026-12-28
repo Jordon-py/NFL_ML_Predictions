@@ -9,13 +9,14 @@ on:
     branches: [master]
     paths:
       - '.github/workflows/scheduled-retrain.yml'
-      - 'backend/scripts/train_weekly_shadow.py'
-      - 'backend/scripts/build_enhanced_dataset.py'
-      - 'backend/tests/test_weekly_shadow.py'
-      - 'requirements.txt'
+      - 'backend/scripts/train_weekly_v5.py'
+      - 'backend/research/weekly_v5_seed/**'
+      - 'backend/research/forward_lab/**'
+      - 'backend/tests/test_weekly_v5.py'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: scheduled-retrain-${{ github.ref }}
@@ -29,6 +30,7 @@ jobs:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
+      LOKY_MAX_CPU_COUNT: '2'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,31 +40,46 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: backend/research/forward_lab/requirements.txt
 
-      - name: Install pinned training dependencies
+      - name: Install pinned v5 training dependencies and test
         run: |
-          grep -E '^(joblib|numpy|pandas|pytest|scikit-learn|scipy|threadpoolctl)==' requirements.txt > "$RUNNER_TEMP/training-requirements.txt"
-          python -m pip install -r "$RUNNER_TEMP/training-requirements.txt"
-          python -m pytest backend/tests/test_weekly_shadow.py -q
+          python -m pip install -r backend/research/forward_lab/requirements.txt
+          python -m pytest backend/tests/test_weekly_v5.py -q
 
-      - name: Refresh pregame data and fit candidate
+      - name: Restore previous successful v5 shadow archive (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m backend.scripts.build_enhanced_dataset \
-            --start 2018 --end "$(date -u +%Y)" --cache-hours 0 \
-            --cache-dir "$RUNNER_TEMP/nfl-source" --output-dir "$RUNNER_TEMP/nfl-snapshot"
-          python -m backend.scripts.train_weekly_shadow \
-            --dataset "$RUNNER_TEMP/nfl-snapshot/nfl_enhanced.csv" \
-            --output "$RUNNER_TEMP/nfl-weekly-candidate"
+          mkdir -p "$RUNNER_TEMP/previous-v5"
+          # A legacy pre-v5 artifact is not a compatible archive.
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow scheduled-retrain.yml \
+              --branch master --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" \
+              --jq '[.artifacts[]|select(.name|startswith("nfl-weekly-v5-"))|select(.expired==false)]|length')
+            if [ "$count" -gt 0 ]; then
+              gh run download "$id" --repo "$GITHUB_REPOSITORY" \
+                --pattern "nfl-weekly-v5-$id-*" --dir "$RUNNER_TEMP/previous-v5"
+              test "$(find "$RUNNER_TEMP/previous-v5" -name capture_archive.csv | wc -l)" -eq 1
+              break
+            fi
+          done
+
+      - name: Refresh verified results and fit v5 candidate
+        run: |
+          set -euo pipefail
+          previous=$(find "$RUNNER_TEMP/previous-v5" -name capture_archive.csv -print -quit)
+          args=()
+          if [ -n "$previous" ]; then args+=(--previous "$previous"); fi
+          python -m backend.scripts.train_weekly_v5 \
+            --output "$RUNNER_TEMP/nfl-weekly-candidate" "${args[@]}"
           git diff --exit-code -- backend/models
 
-      - name: Save offline candidate, report and prospective forecasts
+      - name: Save isolated candidate and prospective evidence
         uses: actions/upload-artifact@v7
         with:
-          name: nfl-weekly-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          name: nfl-weekly-v5-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 90
-          path: |
-            ${{ runner.temp }}/nfl-weekly-candidate/
-            ${{ runner.temp }}/nfl-snapshot/nfl_enhanced_manifest.json
+          path: ${{ runner.temp }}/nfl-weekly-candidate/
