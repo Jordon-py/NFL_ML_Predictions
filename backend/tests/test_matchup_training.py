@@ -89,4 +89,4 @@ def test_rollback_and_missing_prior_history_use_preserved_v1(monkeypatch, frozen
         row["prior_available"] = available
         h, a, p, details = asyncio.run(matchup_runtime.adjust(*key, 22., 22.))
         assert details["version"] == expected
-        assert (h, a, p) == pytest.approx(project(row, 22., 22., parameters(expected))[:3])
+        assert (h, a, p) == pytest.approx(project(row, 22., 22., parameters(expected), allow_lines=False)[:3])

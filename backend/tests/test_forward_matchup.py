@@ -55,7 +55,7 @@ def test_prior_starters_lag_and_late_lines_are_excluded():
 def test_eligibility_checksum_and_rollback(monkeypatch,tmp_path):
     past = (2026,14,"PHI","HOU")
     monkeypatch.setattr(rt,"current_rows",lambda:{KEY:frozen(), past:frozen()})
-    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v4")
     def version(key):
         return asyncio.run(rt.adjust(*key,*BASE))[3]["version"]
     assert version(past) == "matchup-v2"
@@ -64,7 +64,7 @@ def test_eligibility_checksum_and_rollback(monkeypatch,tmp_path):
     assert version(KEY) == fm.VERSION
     monkeypatch.setenv("NFL_MATCHUP_SCORES","v2")
     assert version(KEY) == "matchup-v2"
-    monkeypatch.setenv("NFL_MATCHUP_SCORES","1")
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v4")
     bad = tmp_path/"bad.json"
     bad.write_bytes(fm.FILE.read_bytes()+b" ")
     monkeypatch.setattr(fm,"FILE",bad)
@@ -77,7 +77,7 @@ def test_eligibility_checksum_and_rollback(monkeypatch,tmp_path):
 
 def test_live_routes_and_read_only_deployment_probe(monkeypatch):
     from backend import main
-    monkeypatch.setenv("NFL_MATCHUP_SCORES","1")
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v4")
     state = main.AppState()
     for module in (main,svc):
         monkeypatch.setattr(module,"state",state)
@@ -143,7 +143,7 @@ def test_late_or_absent_prices_skip_new_calibrator():
 
 def test_contextual_corruption_and_past_games_use_parent(monkeypatch,tmp_path):
     from backend.services import contextual_matchup as cm
-    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v4")
     previous = (2026,15,"PHI","HOU")
     monkeypatch.setattr(rt,"current_rows",lambda:{KEY:frozen(),previous:frozen()})
     assert asyncio.run(rt.adjust(*previous,*BASE))[3]["version"] == fm.VERSION
@@ -158,7 +158,7 @@ def test_contextual_corruption_and_past_games_use_parent(monkeypatch,tmp_path):
 
 
 def test_v4_probe_rejects_stale_artifact_or_mixed_slate(monkeypatch):
-    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v4")
     status = rt.scorer_status()
     with pytest.raises(ValueError,match="Week 14"):
         check_forward(lambda _:{"matchup_scorer":dict(status,sha256=fm.EXPECTED)})

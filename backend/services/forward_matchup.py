@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.services.matchup_scores import BASE_SHARE, FEATURES, KEY, LAG, UPDATE_RATE
+from backend.services.matchup_scores import BASE_SHARE, FEATURES, KEY, LAG, LEAD, UPDATE_RATE
 
 VERSION = "matchup-v3"
 FILE = Path(__file__).resolve().parents[1] / "models" / "matchup_scores_v3.json"
@@ -17,11 +17,12 @@ THROUGH = (2026, 14)
 QB_FIELDS = ("home_qb_id", "away_qb_id")
 
 
-def validate(model):
-    if (model["version"] != VERSION or model["candidate"] != "E" or
-            (model["season"], model["through_week"]) != THROUGH or
-            model["update_rate"] != UPDATE_RATE or model["fit_games"] != 4571):
-        raise ValueError("Invalid Week 14 model identity")
+def validate(model, *, identity=(VERSION, THROUGH, 4571)):
+    version, through, games = identity
+    if (model["version"] != version or model["candidate"] != "E" or
+            (model["season"], model["through_week"]) != through or
+            model["update_rate"] != UPDATE_RATE or model["fit_games"] != games):
+        raise ValueError("Invalid forward model identity")
     gate = model["gate"]
     vectors = [gate["center"], gate["scale"], gate["weights"], *gate["means"], *gate["variance"]]
     if len(gate["means"]) != 3 or len(gate["variance"]) != 3:
@@ -107,11 +108,14 @@ def membership(row, gate):
     return probs, max(0., min(1., certainty))
 
 
-def project_with_team(row, base_home, base_away):
-    model = parameters()
+def project_with_team(row, base_home, base_away, *, model=None):
+    model = parameters() if model is None else model
     context = row["forward"]
     probs, certainty = membership(row, model["gate"])
     legacy = BASE_SHARE * (1 - UPDATE_RATE) ** row["prior_depth"]
+    if base_home is None and base_away is None:
+        # Historical evaluation must not use an in-sample legacy prediction.
+        legacy = base_home = base_away = 0.
     values, shares, inputs = {}, {}, {}
     for name, base in (("total", base_home + base_away), ("margin", base_home - base_away)):
         head = model[name]
@@ -127,7 +131,10 @@ def project_with_team(row, base_home, base_away):
     t, m = values["total"], values["margin"]
     if not (math.isfinite(t) and math.isfinite(m) and t >= abs(m)):
         raise ValueError("Invalid forward estimate")
-    probability = 1 / (1 + math.exp(-model["logit_slope"] * m))
+    slope = model["logit_slope"]
+    if not shares["margin"]:
+        slope = model.get("team_slope", slope)
+    probability = 1 / (1 + math.exp(-slope * m))
     details = {
         "version": VERSION, "trained_through": model["season"], "trained_through_week": model["through_week"],
         "fit_games": model["fit_games"], "artifact_sha256": EXPECTED, "reference": "nflverse",
@@ -137,6 +144,9 @@ def project_with_team(row, base_home, base_away):
         "spread_line_share": round(shares["margin"], 6), "pregame_qb_pair": context["qb_pair_known"],
         "total_interval_80": [t + v for v in model["interval80"]],
     }
+    if "kickoff_utc" in row:
+        expiry = row["kickoff_utc"] - LEAD if context["timely"] else row["kickoff_utc"]
+        details["valid_until"] = expiry.isoformat()
     return ((t+m)/2, (t-m)/2, probability, details), inputs
 
 

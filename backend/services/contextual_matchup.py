@@ -57,6 +57,10 @@ def calibrated(probability, margin, team, model):
 def project(row, base_home, base_away):
     model = parameters()
     (home, away, p, info), team = parent.project_with_team(row, base_home, base_away)
+    return correct(home, away, p, info, team, model)
+
+
+def correct(home, away, p, info, team, model):
     margin = home - away
     shift = retrieve(margin, model)
     # The correction changes the total only. Keep the parent's calibrated quantiles.

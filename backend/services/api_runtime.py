@@ -4729,7 +4729,7 @@ async def _run_prediction(
         away_team=away_team,
     )
     cached = state.get_cached_prediction(cache_key)
-    if cached is not None:
+    if cached is not None and matchup_runtime.cache_valid(cached):
         if summary_only:
             return cached
         cached = _attach_prediction_access_fields(dict(cached), request)

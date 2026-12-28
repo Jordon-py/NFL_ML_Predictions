@@ -10,9 +10,9 @@ from time import monotonic
 import httpx
 import pandas as pd
 
-from backend.services import contextual_matchup, forward_matchup, profile_scores
+from backend.services import contextual_matchup, forward_matchup, profile_scores, verified_matchup
 from backend.services.matchup_scores import (
-    KEY, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
+    KEY, LEAD, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
 )
 
 _lock = Lock()
@@ -31,7 +31,7 @@ def build_rows(games, now, through):
     history = data.loc[data.season.eq(through) & data.home_score.notna() & data.away_score.notna()]
     if len(history) < 250 or data.duplicated(KEY).any():
         raise ValueError("Missing team history or ambiguous schedule")
-    frame = replay(data, now, through + 1)
+    frame = replay(data, now, through + 1, include_noise=True)
     if frame.empty:
         raise ValueError("No post-training matchups")
     rows = frame.loc[frame.complete_history].set_index(KEY, verify_integrity=True).to_dict("index")
@@ -44,6 +44,16 @@ def scorer_status():
         return {"configured": "base", "forward_enabled": False}
     if mode in {"v1", "v2"}:
         return {"configured": PREVIOUS if mode == "v1" else VERSION, "forward_enabled": False}
+    if mode not in {"v3", "v4"}:
+        try:
+            model = verified_matchup.parameters()
+            return dict(configured=model["version"], forward_enabled=True, sha256=verified_matchup.EXPECTED,
+                        training_season=model["season"], through_week=model["through_week"],
+                        season_finals=model["season_finals"], fit_games=model["fit_games"],
+                        retrieval_games=model["context"]["games"], calibration_games=model["context"]["calibrated"],
+                        last_training_kickoff=model["last_training_kickoff"], training_cutoff=model["forecast_cutoff"])
+        except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+            logging.warning("[Matchup] Verified bundle unavailable", exc_info=True)
     try:
         model = forward_matchup.parameters()
         status = {"configured": model["version"], "forward_enabled": True,
@@ -81,6 +91,25 @@ def current_rows():
         return _rows if monotonic() < _expires_at else {}
 
 
+def timely_inputs(row, now):
+    """Recheck cached inputs on every request without mutating the shared snapshot."""
+    kickoff = row.get("kickoff_utc")
+    if kickoff is None or now <= kickoff - LEAD:
+        return row
+    late = dict(row, total_line=None, margin_line=None)
+    if kickoff <= now:
+        late.pop("forward", None)
+    elif "forward" in late:
+        late["forward"] = dict(qb_total=0., qb_margin=0., qb_pair_known=False, timely=False)
+    return late
+
+
+def cache_valid(cached):
+    info = ((cached.get("explanation_fields") or {}).get("matchup") or {})
+    expiry = info.get("valid_until")
+    return not expiry or pd.Timestamp.now(tz="UTC") < pd.Timestamp(expiry)
+
+
 async def adjust(season, week, home, away, base_home, base_away):
     if season <= THROUGH or not enabled():
         return None
@@ -91,8 +120,17 @@ async def adjust(season, week, home, away, base_home, base_away):
         if row is None:
             return None
         mode = os.getenv("NFL_MATCHUP_SCORES", "1").lower()
+        now = pd.Timestamp.now(tz="UTC")
+        row = timely_inputs(row, now)
         if (mode not in {"v1", "v2"} and row["prior_available"] and "forward" in row
                 and (season, week) > forward_matchup.THROUGH):
+            if mode not in {"v3", "v4"} and "kickoff_utc" in row:
+                try:
+                    model = verified_matchup.parameters()
+                    if verified_matchup.eligible(row, model):
+                        return verified_matchup.project(row, base_home, base_away, model=model)
+                except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+                    logging.warning("[Matchup] Verified estimate unavailable. Trying v4.", exc_info=True)
             if mode != "v3" and (season, week) >= contextual_matchup.FIRST_GAME:
                 try:
                     return contextual_matchup.project(row, base_home, base_away)
@@ -105,7 +143,9 @@ async def adjust(season, week, home, away, base_home, base_away):
         rollback = mode == "v1"
         version = PREVIOUS if rollback or not row["prior_available"] else VERSION
         bundle = parameters(version)
-        h, a, probability, used = project(row, base_home, base_away, bundle)
+        h, a, probability, used = project(
+            row, base_home, base_away, bundle, allow_lines=(
+                "kickoff_utc" in row and now <= row["kickoff_utc"] - LEAD))
         details = {
             "version": version, "trained_through": bundle["through"], "team_form_cutoff": row["cutoff"].isoformat(),
             "home_prior_games": row["home_games"], "away_prior_games": row["away_games"],
@@ -114,6 +154,8 @@ async def adjust(season, week, home, away, base_home, base_away):
             "total_line_share": round(used["total"], 6),
             "spread_line_share": round(used["margin"], 6),
         }
+        if "kickoff_utc" in row:
+            details["valid_until"] = (row["kickoff_utc"] - LEAD).isoformat()
         return h, a, probability, details
     except (TimeoutError, ValueError, KeyError, TypeError, ArithmeticError, OSError):
         logging.warning("[Matchup] Using original model for %s @ %s", away, home, exc_info=True)

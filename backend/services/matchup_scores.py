@@ -58,6 +58,7 @@ class Strength:
     has_reference: bool = False
     last: pd.Timestamp | None = None
     games: int = 0
+    total_noise: float = 10.
 
     def enter(self, season):
         if season > self.season:
@@ -65,6 +66,7 @@ class Strength:
             self.offense *= carry
             self.allowed *= carry
             self.elo *= carry
+            self.total_noise = 10. + carry * (self.total_noise - 10.)
             self.prior_total *= carry
             self.prior_margin *= carry
             self.fast_offense, self.fast_allowed = self.offense, self.allowed
@@ -79,6 +81,8 @@ class Strength:
         self.allowed += .065 * defense
         self.fast_offense += .22 * (attack + self.offense - self.fast_offense)
         self.fast_allowed += .22 * (defense + self.allowed - self.fast_allowed)
+        # EWMA of absolute opponent-adjusted total surprises, shrunk toward 10 points.
+        self.total_noise += .12 * (min(35., abs(for_error + against_error)) - self.total_noise)
         self.elo += elo_change
         self.last = kickoff
         self.games += 1
@@ -110,7 +114,7 @@ def update_expectations(home, away, game, home_edge, reference):
     return reference
 
 
-def replay(games, as_of, start=2010):
+def replay(games, as_of, start=2010, *, include_noise=False):
     """Read targets only after their release time. The same loop serves future fixtures."""
     if as_of.tzinfo is None:
         raise ValueError("Need a timezone-aware cutoff")
@@ -162,6 +166,8 @@ def replay(games, as_of, start=2010):
                 prior_margin_edge=h.prior_margin-a.prior_margin,
                 total_line=g.total_line, margin_line=g.margin_line,
             ))
+            if include_noise:
+                rows[-1]["total_noise"] = (h.total_noise + a.total_noise) / 2
         if g.kickoff_utc + LAG < as_of:
             pending.append(g)
     return pd.DataFrame(rows)

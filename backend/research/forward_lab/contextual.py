@@ -68,6 +68,11 @@ def fit(data, before):
     require((data.last_train + LAG < data.fitted_before).all() and
             (data.fitted_before <= data.cutoff).all(), "Invalid source cutoff")
     require(data.total.notna().all() and data.block.max() <= 202614, "Invalid training week")
+    return fit_validated(data, before)
+
+
+def fit_validated(data, before):
+    """Fit after the caller has checked its release-specific label and cutoff rules."""
     # Each key represents a collection of earlier forecasts. Keep only sufficient statistics.
     bank = pd.DataFrame({"key": np.rint(abs(data.E_margin) * GRID).astype(int),
                          "error": data.total - data.E_total})
