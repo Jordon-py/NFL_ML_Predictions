@@ -16,19 +16,31 @@ _games = None
 _refresh_after = 0.0
 
 
+def _schedule_bytes(url: str) -> BytesIO:
+    with httpx.stream("GET", url, timeout=5.0, follow_redirects=True) as response:
+        response.raise_for_status()
+        data = BytesIO()
+        for chunk in response.iter_bytes():
+            if data.tell() + len(chunk) > 12 * 1024 * 1024:
+                raise ValueError("Unexpected schedule size")
+            data.write(chunk)
+    data.seek(0)
+    return data
+
+
 def _games_snapshot() -> pd.DataFrame:
     """Share one validated feed per worker, even across profiles and seasons."""
     global _games, _refresh_after
     with _lock:
         if monotonic() >= _refresh_after:
-            with httpx.stream("GET", SCHEDULE_URL, timeout=5.0, follow_redirects=True) as response:
-                response.raise_for_status()
-                data = BytesIO()
-                for chunk in response.iter_bytes():
-                    if data.tell() + len(chunk) > 12 * 1024 * 1024:
-                        raise ValueError("Unexpected schedule size")
-                    data.write(chunk)
-            data.seek(0)
+            try:
+                data = _schedule_bytes(SCHEDULE_URL)
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
+                    raise
+                # A CDN edge can return a 503 for one path. Retry the same repo
+                # and file at its default branch, with identical validation.
+                data = _schedule_bytes(SCHEDULE_URL.replace("/master/", "/HEAD/"))
             # These optional fields are pregame context. The public results route still
             # serializes only completed scores, and works even if both fields disappear.
             columns = set(GAME_COLUMNS) | set(QB_FIELDS) | {spec[0] for spec in LINES.values()}

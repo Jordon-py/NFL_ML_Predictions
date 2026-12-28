@@ -150,3 +150,31 @@ def test_spent_web_budget_skips_optional_download(monkeypatch):
     monkeypatch.setattr(cm, "snapshot", unexpected)
     data, retry = asyncio.run(cm.context(2026, game()["kickoff_utc"], NOW, budget=0))
     assert not data and retry == NOW + pd.Timedelta(minutes=1)
+
+
+def test_schedule_recovers_from_transient_cdn_failure(monkeypatch):
+    from io import BytesIO
+
+    import httpx
+
+    feed = rt.profile_scores
+    calls = []
+
+    def download(url):
+        calls.append(url)
+        if len(calls) == 1:
+            response = httpx.Response(503, request=httpx.Request("GET", url))
+            response.raise_for_status()
+        return BytesIO(
+            b"game_id,season,week,game_type,gameday,gametime,location,home_team,away_team,home_score,away_score,home_qb_id\n"
+            b"2026_16_NYG_DET,2026,16,REG,2026-12-28,20:15,Home,DET,NYG,,,00-1234567\n"
+        )
+
+    monkeypatch.setattr(feed, "_schedule_bytes", download)
+    monkeypatch.setattr(feed, "_refresh_after", 0)
+    monkeypatch.setattr(feed, "_games", None)
+    frame = feed._games_snapshot()
+    assert frame.iloc[0].home_qb_id == "00-1234567"
+    assert frame.iloc[0].kickoff_utc == pd.Timestamp("2026-12-29T01:15:00Z")
+    assert frame is feed._games_snapshot()
+    assert calls == [feed.SCHEDULE_URL, feed.SCHEDULE_URL.replace("/master/", "/HEAD/")]
