@@ -1,7 +1,6 @@
 """Release checks for the partial-week model and late-feed boundaries."""
 import asyncio
 import hashlib
-import json
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +9,7 @@ import pytest
 
 from backend.services import matchup_runtime as rt, verified_matchup as vm
 from backend.services.matchup_scores import LEAD, replay, schedule_frame
-from backend.research.forward_lab.verified import AS_OF, robust_share, slope, verify_results
+from backend.research.forward_lab.verified import AS_OF, LEDGER_SHA256, robust_share, slope, verify_results
 from backend.tests.test_forward_matchup import BASE, frozen
 from backend.tests.test_matchup_scores import schedule
 from scripts.verify_production_release import check_verified
@@ -18,10 +17,9 @@ from scripts.verify_production_release import check_verified
 
 def test_final_ledger_matches_model():
     root = Path(__file__).resolve().parents[2]
-    report = json.loads((root/"docs/matchup-v5-validation.json").read_text())
     path = root/"backend/data/datasets/verified_w15_w16.csv"
-    assert report["verified_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
-    assert report["artifact_sha256"] == vm.EXPECTED
+    assert LEDGER_SHA256 == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert hashlib.sha256(vm.FILE.read_bytes()).hexdigest() == vm.EXPECTED
     ledger = pd.read_csv(path,parse_dates=["kickoff_utc"])
     assert ledger.game_id.is_unique and ledger.espn.is_unique
     assert ledger.week.value_counts().to_dict() == {15:16,16:15}

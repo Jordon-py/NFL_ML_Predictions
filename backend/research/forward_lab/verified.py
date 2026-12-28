@@ -20,6 +20,7 @@ from .train import dump
 
 AS_OF = pd.Timestamp("2026-12-28T16:01:00Z")
 SCORES = ["home_score", "away_score"]
+LEDGER_SHA256 = "8b3de38cc9287e9aee30b746c86bee6acf87ee28cc2fda374685d6d1032549e3"
 
 
 def verify_results(raw, events, as_of):
@@ -239,6 +240,7 @@ def main():
     parser.add_argument("--refresh", type=Path, help="Directory with games.csv, espn15.json and espn16.json")
     args = parser.parse_args()
     path = Path(__file__).resolve().parents[2]/"data/datasets/verified_w15_w16.csv"
+    require(digest(path) == LEDGER_SHA256, "Changed final ledger")
     if args.refresh:
         events = [event for week in (15,16)
                   for event in json.loads((args.refresh/f"espn{week}.json").read_text())["events"]]
