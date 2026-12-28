@@ -46,7 +46,7 @@ def anchor_share(gap, residual):
     return float(np.clip((gap @ residual) / energy, 0., 1.))
 
 
-def fit_head(train, name, fields, anchored):
+def fit_head(train, name, fields, anchored, *, separate_blend=False):
     # Nested forward splits. Every held-out prediction uses only *earlier* seasons
     # to fit both the regressions and the mix between their training targets.
     parts = []
@@ -65,12 +65,15 @@ def fit_head(train, name, fields, anchored):
             share = anchor_share(prior.gap.to_numpy(), prior.error.to_numpy())
 
     oof = pd.concat(parts).estimate
-    line = train.loc[oof.index, name + "_line"].dropna()
-    if len(line) < len(oof) * .75:
-        raise ValueError("Insufficient reference coverage")
-    error = train.loc[line.index, name] - oof.loc[line.index]
-    gap = line - oof.loc[line.index]
-    line_share = float(np.clip((gap @ error) / (gap @ gap + 1000.), 0., .70))
+    # Newer scorers learn the blend separately on dated pregame snapshots.
+    line_share = None
+    if not separate_blend:
+        line = train.loc[oof.index, name + "_line"].dropna()
+        if len(line) < len(oof) * .75:
+            raise ValueError("Insufficient reference coverage")
+        error = train.loc[line.index, name] - oof.loc[line.index]
+        gap = line - oof.loc[line.index]
+        line_share = float(np.clip((gap @ error) / (gap @ gap + 1000.), 0., .70))
     # Fuse the two fits before serialization so inference remains a single dot product.
     outcome, anchored_fit = fit_pair(train, name, fields, anchored)
     w = outcome + share * (anchored_fit - outcome)
