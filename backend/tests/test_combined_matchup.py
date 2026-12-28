@@ -141,3 +141,12 @@ def test_release_rejects_fallback_and_corrupt_bundle(monkeypatch, tmp_path):
     assert rt.scorer_status()["configured"] == vm.VERSION
     with pytest.raises(ValueError, match="incorrect"):
         check_verified(read, version="v6")
+
+
+def test_spent_web_budget_skips_optional_download(monkeypatch):
+    def unexpected(year):
+        pytest.fail("No time left for a report")
+
+    monkeypatch.setattr(cm, "snapshot", unexpected)
+    data, retry = asyncio.run(cm.context(2026, game()["kickoff_utc"], NOW, budget=0))
+    assert not data and retry == NOW + pd.Timedelta(minutes=1)

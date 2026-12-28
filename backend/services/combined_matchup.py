@@ -94,11 +94,15 @@ def snapshot(year):
         return reports, expires
 
 
-async def context(year, kickoff, now):
+async def context(year, kickoff, now, *, budget):
     if not kickoff - pd.Timedelta(days=7) < now <= kickoff - LEAD:
         return {}, None
+    if budget <= 0:
+        return {}, now + pd.Timedelta(seconds=60)
     try:
-        return await asyncio.wait_for(asyncio.to_thread(snapshot, year), timeout=7.5)
+        return await asyncio.wait_for(
+            asyncio.to_thread(snapshot, year), timeout=min(budget, 7.5)
+        )
     except TimeoutError:
         return {}, now + pd.Timedelta(seconds=60)
 

@@ -128,6 +128,8 @@ async def adjust(season, week, home, away, base_home, base_away):
         return None
     try:
         # Keep the event loop free during cold starts. The worker may finish after timeout.
+        # Leave headroom for model execution and transit under the 12s web client deadline.
+        deadline = monotonic() + 10.
         rows = await asyncio.wait_for(asyncio.to_thread(current_rows), timeout=6.)
         row = rows.get((season, week, home, away))
         if row is None:
@@ -142,7 +144,8 @@ async def adjust(season, week, home, away, base_home, base_away):
                     try:
                         bundle = combined_matchup.parameters()
                         if verified_matchup.eligible(row, bundle):
-                            reports, expires = await combined_matchup.context(season, row["kickoff_utc"], now)
+                            reports, expires = await combined_matchup.context(
+                                season, row["kickoff_utc"], now, budget=deadline-monotonic())
                             now = pd.Timestamp.now(tz="UTC")
                             row = timely_inputs(row, now)
                             game = dict(row, season=season, week=week, home_team=home, away_team=away)
