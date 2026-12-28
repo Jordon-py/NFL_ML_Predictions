@@ -1,12 +1,25 @@
 # Game-day comparisons for NFL Predict
 
-Production continues to use matchup-v5. The [comparison workflow](../.github/workflows/availability-totals.yml) has read-only repository permissions. It creates an Actions artifact and a run summary. It cannot publish a model. The Sunday weekly trainer, user history and earlier forecast archives stay separate.
+Production uses matchup-v6 for eligible new fixtures. The original comparison keeps its frozen v5 reference. The [comparison workflow](../.github/workflows/availability-totals.yml) has read-only repository permissions. It creates an Actions artifact and a run summary. It cannot publish a model. The Sunday weekly trainer, user history and earlier forecast archives stay separate.
+
+## Live release on December 28, 2026
+
+The manual refit through Jacksonville at Dallas includes 4,602 verified games and 239 finals this season. Both ESPN and nflverse agreed on all 31 completed Week 15 and 16 games. The 24-hour lag remains in historical replay and the automated comparison. The manual fit can include the latest independently confirmed final, bringing W1 to 1,900 prior errors. W2 uses 1,394 timestamped games through 2024. Giants at Lions was still scheduled at the release cutoff of 23:01:30 UTC.
+
+Production checks the bundle digest and uses W1 on its own if pregame injury data is incomplete, ambiguous, late or unavailable. The service caches successful downloads for five minutes and retries unavailable reports after one minute. A forecast may change as reports arrive. Saved picks and the comparison archive retain their original values. Set `NFL_MATCHUP_SCORES=v5` to revert to the previous bundle. The weekly candidate job still trains v5 independently and cannot replace production.
+
+To reproduce the release with the December 28 pre-kickoff schedule and ESPN scoreboard snapshots, run the following commands from the repository root. A later schedule containing new finals will fail verification by design.
+
+```bash
+python -m backend.scripts.fit_combined games.csv week15.json week16.json /tmp/matchup_scores_v6.json
+python -m pytest backend/tests/test_combined_matchup.py -q
+```
 
 ## The four forecasts
 
 Each comparison uses the same schedule snapshot, released team history, projected quarterbacks and available prices. The reference uses the pinned v5 model and the archived preseason component when available. These offline forecasts may differ from a live request made at another time.
 
-- **v5** applies the current model without either adjustment.
+- **v5** applies the original reference model without either adjustment.
 - **W1** fits a regularized correction to earlier total errors after the historical retrieval adjustment. Inputs are combined rest and whether the week is 13 or later. The change is limited to two points, split equally between teams. The margin and winner probability stay fixed.
 - **W2** fits a nonnegative Ridge model to earlier team scoring errors. Missing offensive players lower the team's estimate. Missing defenders raise the opposing estimate. A separate coefficient applies only if the projected quarterback's GSIS identifier matches a quarterback listed as Out. An already-projected replacement incurs no second deduction. Doubtful and Questionable are recorded for projected quarterbacks and carry no confirmed absence deduction. Each team's change is capped at 2.5 points. The revised margin uses v5's effective log-odds per point.
 - **Combined** applies both corrections. Each variant moves the interval with the total. Interval widths remain those from v5.

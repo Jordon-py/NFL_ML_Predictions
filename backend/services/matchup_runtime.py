@@ -10,7 +10,7 @@ from time import monotonic
 import httpx
 import pandas as pd
 
-from backend.services import contextual_matchup, forward_matchup, profile_scores, verified_matchup
+from backend.services import combined_matchup, contextual_matchup, forward_matchup, profile_scores, verified_matchup
 from backend.services.matchup_scores import (
     KEY, LEAD, PREVIOUS, THROUGH, VERSION, base_share, parameters, project, replay,
 )
@@ -44,6 +44,19 @@ def scorer_status():
         return {"configured": "base", "forward_enabled": False}
     if mode in {"v1", "v2"}:
         return {"configured": PREVIOUS if mode == "v1" else VERSION, "forward_enabled": False}
+    if mode not in {"v3", "v4", "v5"}:
+        try:
+            bundle = combined_matchup.parameters()
+            core, correction = bundle["core"], bundle["correction"]
+            return dict(configured=bundle["version"], forward_enabled=True, sha256=combined_matchup.EXPECTED,
+                        training_season=core["season"], through_week=core["through_week"],
+                        season_finals=core["season_finals"], fit_games=core["fit_games"],
+                        retrieval_games=core["context"]["games"], calibration_games=core["context"]["calibrated"],
+                        last_training_kickoff=core["last_training_kickoff"], training_cutoff=bundle["forecast_cutoff"],
+                        latest_game=bundle["latest_game"], w1_games=correction["fit_games"],
+                        w2_games=correction["report_games"])
+        except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+            logging.warning("[Matchup] Combined bundle unavailable", exc_info=True)
     if mode not in {"v3", "v4"}:
         try:
             model = verified_matchup.parameters()
@@ -115,7 +128,7 @@ async def adjust(season, week, home, away, base_home, base_away):
         return None
     try:
         # Keep the event loop free during cold starts. The worker may finish after timeout.
-        rows = await asyncio.wait_for(asyncio.to_thread(current_rows), timeout=3.)
+        rows = await asyncio.wait_for(asyncio.to_thread(current_rows), timeout=6.)
         row = rows.get((season, week, home, away))
         if row is None:
             return None
@@ -125,6 +138,17 @@ async def adjust(season, week, home, away, base_home, base_away):
         if (mode not in {"v1", "v2"} and row["prior_available"] and "forward" in row
                 and (season, week) > forward_matchup.THROUGH):
             if mode not in {"v3", "v4"} and "kickoff_utc" in row:
+                if mode != "v5":
+                    try:
+                        bundle = combined_matchup.parameters()
+                        if verified_matchup.eligible(row, bundle):
+                            reports, expires = await combined_matchup.context(season, row["kickoff_utc"], now)
+                            now = pd.Timestamp.now(tz="UTC")
+                            row = timely_inputs(row, now)
+                            game = dict(row, season=season, week=week, home_team=home, away_team=away)
+                            return combined_matchup.project(game, base_home, base_away, bundle, reports, expires, now)
+                    except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+                        logging.warning("[Matchup] Combined estimate unavailable. Trying v5.", exc_info=True)
                 try:
                     model = verified_matchup.parameters()
                     if verified_matchup.eligible(row, model):

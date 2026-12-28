@@ -75,7 +75,7 @@ def test_late_cache_and_rollback(monkeypatch):
     def pick(mode):
         monkeypatch.setenv("NFL_MATCHUP_SCORES",mode)
         return asyncio.run(rt.adjust(*key,*BASE))[3]
-    assert pick("1")["version"] == "matchup-v5"
+    assert pick("v5")["version"] == "matchup-v5"
     assert pick("v4")["version"] == "matchup-v4"
     row["kickoff_utc"] = pd.Timestamp.now(tz="UTC")+pd.Timedelta(minutes=30)
     for mode in ("1","v4","v3","v2","v1"):
@@ -97,7 +97,7 @@ def test_outlier_influence_and_tie_exclusion():
 
 
 def test_verified_probe_and_checksum(monkeypatch,tmp_path):
-    monkeypatch.delenv("NFL_MATCHUP_SCORES",raising=False)
+    monkeypatch.setenv("NFL_MATCHUP_SCORES","v5")
     slate = [dict(game_id=str(i),prediction_source="v1+matchup-v5") for i in range(16)]
     def read(_):
         return dict(matchup_scorer=rt.scorer_status(),favorites=slate)
