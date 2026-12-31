@@ -12,7 +12,7 @@ function show(cloud = true) {
 }
 function report(days = 7) {
   return {
-    asOf: '2026-12-31T02:00:00Z', profiles: 12, forecasters: 4, repeat: 1,
+    asOf: '2026-12-31T02:00:00Z', profiles: 12, forecasters: 4, repeat: 0,
     pregame: 4, picks: 1, replays: 2, reach: { predictions: 5 }, started: '2026-12-30',
     matchups: [{ game: '2026-16-LV-DEN', fans: 2, saves: 3 }],
     daily: Array.from({ length: days }, (_, i) => ({
@@ -72,4 +72,31 @@ it('exports only aggregate fields for the chosen dates', async () => {
   expect(csv).toContain('Reach,2026-12-30,2026-12-31,Predictions,Accounts,5');
   expect(csv).not.toMatch(/private|owner|email/);
   expect(activityCsv({ ...report(), started: null })).not.toContain('Reach,');
+});
+
+it('selects the most recent peak on a quiet day and jumps back to today', async () => {
+  const data = report();
+  data.daily[3] = { ...data.daily[0], day: data.daily[3].day };
+  loadActivity.mockResolvedValueOnce({ ...data, repeat: 4, pregame: 8, replays: 4 });
+  show();
+  const slider = await screen.findByRole('slider');
+  expect(slider.value).toBe('3');
+  fireEvent.click(screen.getByRole('button', { name: /Today/ }));
+  expect(slider.value).toBe('6');
+  fireEvent.click(screen.getByRole('button', { name: /Peak/ }));
+  expect(slider.getAttribute('aria-valuetext')).toContain('Dec 28');
+  expect(screen.getByText('100%')).toBeTruthy();
+});
+
+it('keeps missing denominators distinct from zero in the report and CSV', async () => {
+  const { activitySummary, activityCsv } = await import('../utils/activityCsv');
+  expect(activitySummary({ ...report(), repeat: 2 })).toEqual({ saves: 6, repeatRate: 50, perFan: 1.5 });
+  const empty = { ...report(), forecasters: 0, pregame: 0, replays: 0, picks: 0,
+    daily: report().daily.map(d => ({ ...d, fans: 0, pregame: 0, replays: 0 })), matchups: [] };
+  expect(activityCsv(empty)).toContain('Repeat rate (%),\r\n');
+  loadActivity.mockResolvedValueOnce(empty);
+  show();
+  await screen.findByText('No forecasts saved in this period.');
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.getAllByText('—')).toHaveLength(3);
 });

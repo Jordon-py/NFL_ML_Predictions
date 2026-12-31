@@ -5,14 +5,24 @@ export const features = [
   ['account', 'Account'], ['highlights', 'Highlights opened'],
 ];
 
+export function activitySummary(data) {
+  const saves = data.pregame + data.replays;
+  const perFan = value => data.forecasters ? Number((value / data.forecasters).toFixed(1)) : null;
+  return { saves, repeatRate: perFan(100 * data.repeat), perFan: perFan(saves) };
+}
+
 export function activityCsv(data) {
+  const { saves, repeatRate, perFan } = activitySummary(data);
   const start = data.daily[0].day;
   const end = data.daily.at(-1).day;
   const rows = [
-    ['Section', 'Start (UTC)', 'End (UTC)', 'Item', 'Metric', 'Count'],
+    ['Section', 'Start (UTC)', 'End (UTC)', 'Item', 'Metric', 'Value'],
     ['Snapshot', end, end, 'Accounts', 'Cloud profiles', data.profiles],
     ['Period', start, end, 'Accounts', 'Forecasters', data.forecasters],
     ['Period', start, end, 'Accounts', 'Saved on multiple days', data.repeat],
+    ['Period', start, end, 'Accounts', 'Repeat rate (%)', repeatRate],
+    ['Period', start, end, 'Saves', 'Total', saves],
+    ['Period', start, end, 'Saves', 'Per forecaster', perFan],
     ['Period', start, end, 'Saves', 'Pregame', data.pregame],
     ['Period', start, end, 'Saves', 'Replays', data.replays],
     ['Period', start, end, 'Saves', 'Pregame with personal score', data.picks],
