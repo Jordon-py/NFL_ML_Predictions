@@ -31,7 +31,7 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
 try {
   await server.listen();
   const origin = new URL(server.resolvedUrls.local[0]).origin;
-  const page = await browser.newPage({ viewport: { width: 1360, height: 1140 } });
+  const page = await browser.newPage({ colorScheme: 'dark', viewport: { width: 1360, height: 1140 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
