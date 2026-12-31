@@ -44,8 +44,8 @@ try {
     if (url.pathname === '/src/api/neonAccounts.js') return js(`
       export const loadCompetition = async scores => scores === null ? {} :
         ['TEN','LV','TEN','SF','LV','LAR',null,'TEN','NE'].map((team,i) => ({
-          name: i === 0 ? 'Skyline' : 'Example fan ' + i, team, saves: 12, picks: 4,
-          wins: i % 3, losses: 2, draws: i % 2
+          name: i === 0 ? 'Skyline' : 'Example fan ' + i, team, saves: 12, picks: 5,
+          wins: i % 3, losses: 2, draws: i % 2, identical: i % 2
         }));
       export const isAdmin = async () => true;
       export const loadVisitors = async () => ({ guests: 6, accounts: 3 });

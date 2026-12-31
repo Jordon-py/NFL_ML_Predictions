@@ -1,6 +1,6 @@
 -- Apply once after engagement.sql. No score or identity cache to invalidate.
 BEGIN;
-CREATE FUNCTION public.nfl_admin_competition(final_scores jsonb) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.nfl_admin_competition(final_scores jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF NOT public.nfl_is_admin() THEN
@@ -22,6 +22,10 @@ BEGIN
       FROM public.nfl_picks
     ), graded AS (
       SELECT owner, kind, pick_home,
+        CASE WHEN jsonb_typeof(snapshot->'home_score')='number' AND jsonb_typeof(snapshot->'away_score')='number'
+          THEN pick_home = floor((snapshot->>'home_score')::numeric + 0.5)
+            AND pick_away = floor((snapshot->>'away_score')::numeric + 0.5)
+        END AS matched,
         CASE WHEN kind='pregame' AND pick_home IS NOT NULL
           AND jsonb_typeof(snapshot->'home_score')='number'
           AND jsonb_typeof(snapshot->'away_score')='number'
@@ -37,13 +41,15 @@ BEGIN
     ), totals AS (
       SELECT owner, count(*) AS saves, count(pick_home) AS picks,
         count(*) FILTER (WHERE edge>0) AS wins, count(*) FILTER (WHERE edge<0) AS losses,
-        count(*) FILTER (WHERE edge=0) AS draws
+        count(*) FILTER (WHERE edge=0) AS draws,
+        count(*) FILTER (WHERE edge=0 AND matched) AS identical
       FROM graded GROUP BY owner
     )
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'name', p.name, 'team', p.favorite_team, 'saves', coalesce(t.saves,0),
       'picks', coalesce(t.picks,0), 'wins', coalesce(t.wins,0),
-      'losses', coalesce(t.losses,0), 'draws', coalesce(t.draws,0)
+      'losses', coalesce(t.losses,0), 'draws', coalesce(t.draws,0),
+      'identical', coalesce(t.identical,0)
     ) ORDER BY t.picks DESC NULLS LAST, p.name, p.owner), '[]'::jsonb)
     FROM public.nfl_profiles p LEFT JOIN totals t USING (owner)
   );

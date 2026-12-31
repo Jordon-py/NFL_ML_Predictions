@@ -9,7 +9,7 @@ INSERT INTO public.nfl_picks(owner,generation,game,kind,snapshot,pick_home,pick_
    home,away,CASE WHEN w=5 THEN '2024-12-02' ELSE '2024-11-30' END::timestamptz
  FROM public.nfl_profiles CROSS JOIN (VALUES
    (1,'pregame',21,10),(2,'pregame',17,7),(3,'pregame',18,10),
-   (4,'pregame',20,10),(5,'pregame',21,10),(1,'replay',NULL,NULL)
+   (6,'pregame',24,10),(4,'pregame',20,10),(5,'pregame',21,10),(1,'replay',NULL,NULL)
  ) v(w,kind,home,away) WHERE owner='fan-one';
 DO $$ BEGIN
  ASSERT NOT has_function_privilege('anonymous','public.nfl_admin_competition(jsonb)','execute');
@@ -25,10 +25,10 @@ DO $$ DECLARE r jsonb;
 BEGIN
  ASSERT public.nfl_admin_competition(NULL) @> '{"2024-3-LV-DEN":true,"2024-1-LV-DEN":false}';
  r := public.nfl_admin_competition('{"2024-1-LV-DEN":{"home":21,"away":10},
-  "2024-2-LV-DEN":{"home":21,"away":10},"2024-3-LV-DEN":{"home":21,"away":10,"kickoff":"2024-12-01T18:00:00Z"},
+  "2024-6-LV-DEN":{"home":21,"away":10},"2024-2-LV-DEN":{"home":21,"away":10},"2024-3-LV-DEN":{"home":21,"away":10,"kickoff":"2024-12-01T18:00:00Z"},
   "2024-5-LV-DEN":{"home":21,"away":10}}');
  ASSERT jsonb_array_length(r)=3;
- ASSERT r @> '[{"name":"Alex","team":"LV","saves":6,"picks":5,"wins":1,"losses":1,"draws":1},{"name":"Alex","team":"GB","wins":0}]';
+ ASSERT r @> '[{"name":"Alex","team":"LV","saves":7,"picks":6,"wins":1,"losses":1,"draws":2,"identical":1},{"name":"Alex","team":"GB","wins":0}]';
  ASSERT r::text !~ 'fan-one|operator|owner|real_name|snapshot|email|pick_home';
 END $$;
 ROLLBACK;

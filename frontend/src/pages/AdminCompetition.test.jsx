@@ -28,10 +28,11 @@ it('excludes conflicting finals and flags unavailable seasons', async () => {
 });
 
 it('filters current favorites without collapsing duplicate display names', async () => {
-  const fan = { name: 'Alex', team: 'LV', saves: 3, picks: 2, wins: 1, losses: 1, draws: 0 };
+  const fan = { name: 'Alex', team: 'LV', saves: 3, picks: 2, wins: 1, losses: 0, draws: 1, identical: 1 };
   loadCompetition.mockResolvedValueOnce({}).mockResolvedValueOnce([fan, { ...fan, team: null }]);
   render(<AdminCompetition onDenied={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: /Raiders/ }));
+  expect(screen.getByText(/matched the model/).textContent).toContain('2 draws, 2 matched');
   expect(screen.getAllByText('Alex')).toHaveLength(1);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'other' } });
   expect(screen.getByText('No matching profiles.')).toBeTruthy();

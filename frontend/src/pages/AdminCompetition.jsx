@@ -13,6 +13,7 @@ function HeadToHead({ fans, partial }) {
   const sum = field => fans.reduce((total, row) => total + row[field], 0);
   const wins = sum('wins'), model = sum('losses'), draws = sum('draws');
   const graded = wins + model + draws;
+  const identical = sum('identical');
   const groups = [['Fans', wins, 'var(--aqua)'], ['Draws', draws, 'var(--mist)'], ['Model', model, 'var(--warm)']];
   return <section className="activity-card duel">
     <h2>Fans vs. model</h2>
@@ -25,6 +26,7 @@ function HeadToHead({ fans, partial }) {
     {graded > 0 && <div className="duel-track" aria-hidden="true">
       {groups.map(([label, n, color]) => n > 0 && <i key={label} style={{ flex: n, background: color }} />)}
     </div>}
+    {draws > 0 && <p className="draw-breakdown">Of {number(draws)} {draws === 1 ? 'draw' : 'draws'}, <b>{number(identical)}</b> matched the model’s exact prediction.</p>}
     {partial && <p role="status">Some scores are unavailable or conflicting. Refresh to retry.</p>}
     <p>Each pregame pick faces its saved model score. The smaller combined miss across both teams wins. Equal misses draw.</p>
     <p>Unscored picks need a final score and a verified pregame save. Replays never compete.</p>
