@@ -70,6 +70,9 @@ try {
     const columns = await page.locator('.activity-metrics').evaluate(el =>
       getComputedStyle(el).gridTemplateColumns.split(' ').length);
     assert.equal(columns, width <= 840 ? 2 : 4, 'Metric grid at ' + width);
+    const dates = await page.locator('.activity-bar span:visible').evaluateAll(items =>
+      items.map(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
+    assert.ok(dates.every((rect, i) => !i || rect.left >= dates[i-1].right + 3), 'Date spacing at ' + width);
     if (width === 390 || width === 320) {
       await page.screenshot({ path: 'admin-check/mobile-' + width + '.png', fullPage: true, animations: 'disabled' });
     }

@@ -208,3 +208,6 @@
   .activity-actions .activity-export, .activity-actions button { padding-inline: .5rem; font-size: .8rem; }
   .activity-actions > button:not(.activity-export) { width: 44px; }
 }
+@media (max-width: 380px) {
+  .activity-plot.month .activity-bar:nth-child(even) span { display: none; }
+}
