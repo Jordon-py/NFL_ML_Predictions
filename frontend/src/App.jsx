@@ -16,12 +16,14 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import FeatureReach from './components/FeatureReach';
 import FanTheme from './components/FanTheme';
 import ErrorBoundary from './components/ErrorBoundary';
 import { usePredictionState } from './hooks/usePredictionState';
 import { useAccounts } from './hooks/useAccounts';
 import { parseSlateLink, slatePath } from './utils/slateLinks';
 
+const AdminActivity = lazy(() => import('./pages/AdminActivity'));
 const Dashboard = lazy(() => import('./components/DashBoard/Dashboard'));
 const HistoryPage = lazy(() => import('./components/HistoryPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
@@ -147,7 +149,16 @@ function ProtectedAppShell({ authSession, onSignOut }) {
 
   return <FanTheme session={authSession}>
     <Suspense fallback={<div role="status">Loading…</div>}>
-      <PredictionAppRoutes key={authSession.userId + (authSession.user?.generation || '')} authSession={authSession} onSignOut={onSignOut} />
+      <Routes>
+        <Route path="admin" element={
+          <AdminActivity key={authSession.userId} authSession={authSession} onSignOut={onSignOut} />
+        } />
+        <Route path="*" element={
+          <FeatureReach key={authSession.userId} cloud={authSession.cloud}>
+            <PredictionAppRoutes key={authSession.user?.generation} authSession={authSession} onSignOut={onSignOut} />
+          </FeatureReach>
+        } />
+      </Routes>
     </Suspense>
   </FanTheme>;
 }
