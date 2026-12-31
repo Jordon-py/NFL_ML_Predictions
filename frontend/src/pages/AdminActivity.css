@@ -118,7 +118,24 @@
 .activity-plot input { position: absolute; inset: -1rem 0; width: 100%; height: calc(100% + 2rem); margin: 0; cursor: ew-resize; opacity: 0; }
 .activity-plot input::-webkit-slider-thumb { width: calc(100% / var(--count)); }
 .activity-plot:focus-within { outline: 2px solid var(--focus); outline-offset: 4px; }
-.activity .activity-detail { font-size: .81rem; text-align: center; }
+.activity-bar em { font-style: normal; }
+.activity-bar.selected b { border-bottom: 2px solid var(--aqua); }
+.activity-plot.month .activity-bar:first-child span { left: 0; }
+.activity-plot.month .activity-bar:nth-child(29) span { right: 0; }
+.activity-detail {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .7rem;
+  font-size: .86rem;
+  padding: .6rem .2rem;
+  color: var(--mist);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border-radius: 10px;
+}
+.activity-detail b { color: var(--ink); }
+.activity-detail span { padding-left: .7rem; border-left: 1px solid var(--rule); }
+.activity-actions .activity-export { width: auto; display: flex; align-items: center; padding-inline: 1rem; gap: .55rem; }
 .activity-picks { text-align: center; }
 .activity-picks h2 { text-align: left; }
 .activity-picks b { color: var(--ink); }
@@ -170,6 +187,23 @@
   .activity-table small { display: block; margin: .25rem 0 0; }
   .activity-table td, .activity-table th:not(:first-child) { padding-left: .32rem; }
   .activity-plot { margin-inline: .2rem; }
-  .activity-bar span { font-size: .67rem; }
+  .activity-bar span { font-size: .78rem; }
+  .activity-bar em { display: none; }
+  .activity-detail { display: grid; grid-template-columns: 1fr 1fr; text-align: center; gap: .42rem; }
+  .activity-detail span { padding: 0; }
+  .activity-detail :nth-child(odd) { border: 0; }
+  .activity-actions { gap: .4rem; }
+  .activity-actions button { padding-inline: .62rem; }
+  .activity-actions .activity-export { padding-inline: .65rem; }
+  .activity-actions > button:not(.activity-export) { width: 44px; }
+  .activity-metrics > div { display: grid; grid-template-rows: 1fr auto auto; }
+  .activity-metrics dt { line-height: 1.35; }
+  .activity-table small { font-size: .82rem; }
   .activity-card { border-radius: 17px; }
+}
+
+@media (max-width: 390px) {
+  .activity-actions .activity-export svg { display: none; }
+  .activity-actions .activity-export, .activity-actions button { padding-inline: .5rem; font-size: .8rem; }
+  .activity-actions > button:not(.activity-export) { width: 44px; }
 }

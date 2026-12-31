@@ -1,0 +1,45 @@
+name: Admin dashboard
+on:
+  pull_request:
+    paths:
+      - 'database/**'
+      - 'frontend/src/pages/AdminActivity*'
+      - 'frontend/src/components/FeatureReach*'
+      - 'frontend/src/utils/activityCsv*'
+      - 'frontend/scripts/check-admin.mjs'
+      - '.github/workflows/admin-activity.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check permissions and reporting against a disposable database
+        env:
+          PGPASSWORD: local_test
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f database/test_local.sql
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check the dashboard in Chrome with synthetic data
+        working-directory: frontend
+        run: |
+          npm ci
+          node scripts/check-admin.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-layout
+          path: frontend/admin-check
+          retention-days: 3

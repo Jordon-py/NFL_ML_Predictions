@@ -8,7 +8,7 @@ vi.mock('../api/neonAccounts', () => ({ loadActivity: vi.fn() }));
 vi.mock('../components/NavBar/NavBar', () => ({ default: () => null }));
 
 function show(cloud = true) {
-  return render(<MemoryRouter><AdminActivity authSession={{ cloud }} /></MemoryRouter>);
+  return render(<MemoryRouter><AdminActivity authSession={{ cloud, userId: 'test' }} /></MemoryRouter>);
 }
 function report(days = 7) {
   return {
@@ -22,7 +22,7 @@ function report(days = 7) {
   };
 }
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.resetAllMocks(); });
 
 it('never requests data for a local profile', () => {
   show(false);
@@ -53,4 +53,23 @@ it('retries a failed query and switches time windows without dividing by zero', 
   await screen.findByText('No pregame forecasts saved yet.');
   expect(screen.getByRole('slider').max).toBe('29');
   expect(screen.queryByText('25%')).toBeNull();
+});
+
+it('restores the range for this account without saving report data', async () => {
+  localStorage.setItem('nfl.admin.days.test', '30');
+  loadActivity.mockResolvedValueOnce(report(30));
+  show();
+  await screen.findByText('25%');
+  expect(loadActivity).toHaveBeenCalledWith(30);
+  expect(localStorage.getItem('nfl.admin.days.test')).toBe('30');
+});
+
+it('exports only aggregate fields for the chosen dates', async () => {
+  const { activityCsv } = await import('../utils/activityCsv');
+  const csv = activityCsv({ ...report(), email: 'private', owner: 'private' });
+  expect(csv).toContain('Daily,2026-12-25,2026-12-25,Saves,Pregame,4');
+  expect(csv).toContain('2026 Week 16 DEN at LV,Fans,2');
+  expect(csv).toContain('Reach,2026-12-30,2026-12-31,Predictions,Accounts,5');
+  expect(csv).not.toMatch(/private|owner|email/);
+  expect(activityCsv({ ...report(), started: null })).not.toContain('Reach,');
 });

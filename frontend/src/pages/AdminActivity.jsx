@@ -3,17 +3,13 @@ import { Link } from 'react-router-dom';
 import NavBar from '../components/NavBar/NavBar';
 import { loadActivity } from '../api/neonAccounts';
 import { teamAccent, teamInfo } from '../utils/teams';
+import { features, saveActivity } from '../utils/activityCsv';
 import './AdminActivity.css';
 
 const number = n => n.toLocaleString('en-US');
 const date = day => new Date(day).toLocaleDateString('en-US', {
   month: 'short', day: 'numeric', timeZone: 'UTC',
 });
-const features = [
-  ['predictions', 'Predictions'], ['history', 'History'], ['overview', 'Overview'],
-  ['account', 'Account'], ['highlights', 'Highlights opened'],
-];
-
 function Metrics({ data }) {
   return <dl className="activity-metrics">
     {[
@@ -32,6 +28,7 @@ function DailyChart({ daily }) {
   const peak = Math.max(...daily.map(d => d.pregame + d.replays));
   const selected = daily[index];
   const label = `${date(selected.day)} · ${selected.pregame} pregame · ${selected.replays} replays · ${selected.fans} forecasters`;
+  const short = daily.length === 7;
 
   return <section className="activity-card">
     <div className="activity-heading">
@@ -39,19 +36,23 @@ function DailyChart({ daily }) {
       <div className="activity-legend"><span>Pregame</span><span>Replay</span></div>
     </div>
     {peak === 0 ? <p className="activity-empty">No forecasts saved in this period.</p> : <>
-      <div className="activity-plot" style={{ '--count': daily.length }}>
+      <div className={short ? "activity-plot" : "activity-plot month"} style={{ '--count': daily.length }}>
         {daily.map(({ day, pregame, replays }, i) => <div key={day} aria-hidden="true"
           className={i === index ? 'activity-bar selected' : 'activity-bar'}>
-          {daily.length === 7 && <b>{number(pregame + replays)}</b>}
+          {(short || i === index) && <b>{number(pregame + replays)}</b>}
           <i style={{ height: (replays / peak * 100) + '%' }} />
           <i className={replays ? undefined : "cap"} style={{ height: (pregame / peak * 100) + '%' }} />
-          {(daily.length === 7 || i % 7 === 0) &&
-            <span>{daily.length === 7 ? date(day) : day.slice(5).replace('-', '/')}</span>}
+          {(short || i % 7 === 0) &&
+            <span>{short ? <><em>{date(day).split(' ')[0]} </em>{Number(day.slice(-2))}</> : date(day)}</span>}
         </div>)}
         <input type="range" aria-label="Inspect daily saves" aria-valuetext={label}
           min="0" max={daily.length - 1} value={index} onChange={e => select(Number(e.target.value))} />
       </div>
-      <p className="activity-detail">{label}</p>
+      <div className="activity-detail" aria-hidden="true">
+        <b>{date(selected.day)}</b><span>{number(selected.pregame)} pregame</span>
+        <span>{number(selected.replays)} {selected.replays === 1 ? 'replay' : 'replays'}</span>
+        <span>{number(selected.fans)} {selected.fans === 1 ? 'fan' : 'fans'}</span>
+      </div>
     </>}
   </section>;
 }
@@ -123,12 +124,16 @@ function Report({ data }) {
       <Reach data={data} />
     </div>
     <p className="activity-note">Cloud accounts only. Clearing history removes saved forecasts from these totals.
-      Highlight opens count clicks, not completed views.</p>
+      Highlight opens count clicks. Today’s UTC totals are partial.</p>
   </>;
 }
 
 export default function AdminActivity({ authSession, onSignOut }) {
-  const [days, setDays] = useState(7);
+  const key = 'nfl.admin.days.' + authSession.userId;
+  const [days, setDays] = useState(() => {
+    try { return localStorage.getItem(key) === '30' ? 30 : 7; }
+    catch { return 7; }
+  });
   const [revision, refresh] = useState(0);
   const [report, setReport] = useState(null);
   const cloud = authSession.cloud === true;
@@ -136,12 +141,17 @@ export default function AdminActivity({ authSession, onSignOut }) {
     if (!cloud) return;
     let active = true;
     loadActivity(days).then(data => {
-      if (active) setReport({ data, days, revision });
+      if (!active) return;
+      setReport({ data, days, revision });
+      // Only retain the range, never account statistics.
+      if (data) {
+        try { localStorage.setItem(key, String(days)); } catch { /* Tab-only preference. */ }
+      }
     }).catch(error => {
       if (active) setReport({ denied: error?.code === '42501', days, revision });
     });
     return () => { active = false; };
-  }, [cloud, days, revision]);
+  }, [cloud, days, revision, key]);
 
   const current = report?.days === days && report.revision === revision ? report : null;
   const data = current?.data;
@@ -159,8 +169,14 @@ export default function AdminActivity({ authSession, onSignOut }) {
         {!denied && <div className="activity-actions">
           <div role="group" aria-label="Activity period">
             {[7, 30].map(n => <button key={n} aria-pressed={days === n}
-              onClick={() => setDays(n)}>{n} days</button>)}
+              onClick={() => { if (days !== n) { setDays(n); reload(); } }}>{n} days</button>)}
           </div>
+          {data && <button className="activity-export" onClick={() => saveActivity(data)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>Export CSV
+          </button>}
           <button aria-label="Refresh dashboard" title="Refresh dashboard" onClick={reload} disabled={!current}>
             <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
