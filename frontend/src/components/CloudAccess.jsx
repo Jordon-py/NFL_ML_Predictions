@@ -14,6 +14,25 @@ const headings = {
   team: 'Pick your team',
 };
 
+// Navigation only. Every report still checks the admin grant in Postgres.
+function DefaultDestination({ user }) {
+  const [admin, setAdmin] = useState(null);
+  useEffect(() => {
+    let current = true;
+    const finish = allowed => {
+      if (!current) return;
+      current = false;
+      clearTimeout(timer);
+      setAdmin(allowed === true);
+    };
+    const timer = setTimeout(() => finish(false), 5000);
+    import('../api/neonAccounts').then(api => api.isAdmin()).then(finish, () => finish(false));
+    return () => { current = false; clearTimeout(timer); };
+  }, []);
+  if (admin === null) return <p role="status">Opening account…</p>;
+  return <Navigate replace to={admin ? '/admin' : profileDestination(user)} />;
+}
+
 export default function CloudAccess({ session, destination }) {
   const [step, setStep] = useState('signin');
   const [email, setEmail] = useState('');
@@ -37,7 +56,9 @@ export default function CloudAccess({ session, destination }) {
     }
   }, [step]);
 
-  if (session.cloud) return <Navigate replace to={profileDestination(session.user, destination)} />;
+  const adminEntry = destination === '/admin';
+  if (session.cloud) return destination ? <Navigate replace to={destination} />
+    : <DefaultDestination key={session.userId} user={session.user} />;
   if (step === 'local' || !session.cloudAccess) return <div className="landing-local">
     <ProfilePicker session={session} destination={destination} />
     {session.cloudAccess && <button className="profile-action secondary" onClick={() => move('signin')}>Sign in with email</button>}
@@ -79,7 +100,11 @@ export default function CloudAccess({ session, destination }) {
         move('code');
       } else if (step === 'code') {
         const result = await session.cloudAccess.enter(email.trim(), code.trim());
-        if (result?.needsProfile) move(origin.current === 'signup' ? 'team' : 'details');
+        if (result?.needsProfile && adminEntry) {
+          await session.cloudAccess.cancelSignup();
+          move('signin');
+          setError('Use the email address of an existing admin account.');
+        } else if (result?.needsProfile) move(origin.current === 'signup' ? 'team' : 'details');
       } else if (step === 'team' && team) {
         await session.cloudAccess.register({ name, realName, team });
       }
@@ -93,15 +118,17 @@ export default function CloudAccess({ session, destination }) {
     } finally { setBusy(false); }
   }
 
-  return <section className={'profile-panel landing-login access-' + step} aria-label={headings[step]}>
-    {initial && <div className="access-mode" role="group" aria-label="Account access">
+  const heading = adminEntry && initial ? 'Admin sign in' : headings[step];
+  return <section className={'profile-panel landing-login access-' + step} aria-label={heading}>
+    {initial && !adminEntry && <div className="access-mode" role="group" aria-label="Account access">
       <button type="button" disabled={busy} aria-pressed={step === 'signin'} onClick={() => move('signin')}>Sign in</button>
       <button type="button" disabled={busy} aria-pressed={step === 'signup'} onClick={() => move('signup')}>Sign up</button>
     </div>}
     <header className="access-heading">
       {step === 'team' && <span className="landing-kicker">Final step</span>}
-      <h2 ref={title} tabIndex={-1}>{headings[step]}</h2>
+      <h2 ref={title} tabIndex={-1}>{heading}</h2>
       {step !== 'team' && <p>{step === 'code' ? 'Enter the code sent to ' + email.trim() + '.' :
+        adminEntry ? 'Use your verified admin email to open the dashboard.' :
         step === 'signin' ? 'Sign in with an email code to sync your picks.' :
         'Only your display name and team appear on your badge.'}</p>}
     </header>
@@ -145,7 +172,7 @@ export default function CloudAccess({ session, destination }) {
         onClick={() => move(origin.current)}>Change email or request a new code</button>}
       {(step === 'team' || step === 'details') &&
         <button type="button" className="profile-link" disabled={busy} onClick={cancel}>Cancel signup</button>}
-      {initial && <>
+      {initial && !adminEntry && <>
         <span className="landing-divider">or</span>
         <button type="button" className="profile-action secondary" disabled={busy} onClick={() => move('local')}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none"

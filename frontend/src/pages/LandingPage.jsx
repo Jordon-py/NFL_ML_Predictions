@@ -4,9 +4,10 @@ import CloudAccess from '../components/CloudAccess';
 import { getDashboardDestination, parseSlateLink } from '../utils/slateLinks';
 import './LandingPage.css';
 
-export default function LandingPage({ authSession }) {
+export default function LandingPage({ authSession, adminEntry = false }) {
   const from = useLocation().state?.from;
-  const destination = ['/history', '/stats', '/settings', '/admin'].includes(from) ? from
+  const destination = adminEntry || /^\/admin\/?(?:\?|$)/i.test(from || '') ? '/admin'
+    : ['/history', '/stats', '/settings'].includes(from) ? from
     : from ? getDashboardDestination(from) : null;
   const slate = parseSlateLink(destination?.split('?')[1]);
 
