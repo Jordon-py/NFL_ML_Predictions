@@ -60,9 +60,9 @@ try {
   await mkdir('admin-check', { recursive: true });
   await page.goto(origin + '/admin');
   await page.getByText('Personal pick rate').waitFor();
-  await page.getByText('Live visitors').waitFor();
+  await page.getByRole('heading', { name: 'Live visitors' }).waitFor();
   assert.equal(await page.locator('.visitor-strip strong').textContent(), '9');
-  await page.getByText('Weekly report').click();
+  await page.getByText('Weekly report', { exact: true }).click();
   await page.getByText('Most popular matchup').waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: 'admin-check/desktop.png', fullPage: true, animations: 'disabled' });
@@ -72,7 +72,7 @@ try {
   await page.getByText('30 days', { exact: true }).click();
   await page.waitForSelector('input[max="29"]');
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
-  await page.getByText('Weekly report').click();
+  await page.getByText('Weekly report', { exact: true }).click();
   for (const width of [1024, 861, 840, 540, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     const overflow = await page.locator('.activity, .activity-card, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
