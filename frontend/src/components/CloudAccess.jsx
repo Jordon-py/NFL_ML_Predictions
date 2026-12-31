@@ -154,6 +154,7 @@ export default function CloudAccess({ session, destination }) {
           </svg>
           Use a browser-only profile
         </button>
+        <small>We count active browsers using a temporary ID that expires after two minutes of inactivity.</small>
       </>}
     </form>
   </section>;

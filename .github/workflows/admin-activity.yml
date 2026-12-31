@@ -4,6 +4,8 @@ on:
     paths:
       - 'database/**'
       - 'frontend/src/pages/AdminActivity*'
+      - 'frontend/src/pages/Engagement*'
+      - 'frontend/src/components/VisitorPresence*'
       - 'frontend/src/components/FeatureReach*'
       - 'frontend/src/utils/activityCsv*'
       - 'frontend/scripts/check-admin.mjs'

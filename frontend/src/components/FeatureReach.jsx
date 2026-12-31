@@ -14,7 +14,9 @@ export default function FeatureReach({ cloud, children }) {
   const sent = useRef(new Map());
   const report = useCallback(feature => {
     if (!cloud || navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
-    const today = new Date().toISOString().slice(0, 10);
+    // Both the dashboard's UTC day and the report's Pacific day may roll over.
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10) + now.toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles' });
     if (sent.current.get(feature) === today) return;
     sent.current.set(feature, today);
     import('../api/neonAccounts').then(api => api.recordFeature(feature)).catch(() => {
