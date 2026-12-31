@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import NavBar from '../components/NavBar/NavBar';
 import { loadActivity } from '../api/neonAccounts';
 import { teamAccent, teamInfo } from '../utils/teams';
-import { features, saveActivity } from '../utils/activityCsv';
+import { activitySummary, features, saveActivity } from '../utils/activityCsv';
 import { LiveVisitors, WeeklyReport } from './Engagement';
 import './AdminActivity.css';
 
@@ -11,22 +11,28 @@ const number = n => n.toLocaleString('en-US');
 const date = day => new Date(day).toLocaleDateString('en-US', {
   month: 'short', day: 'numeric', timeZone: 'UTC',
 });
+const percent = value => value === null ? '—' : number(value) + '%';
+
 function Metrics({ data }) {
+  const { saves, repeatRate, perFan } = activitySummary(data);
   return <dl className="activity-metrics">
     {[
-      ['Cloud profiles', data.profiles, 'All accounts'],
-      ['Forecasters', data.forecasters, 'Saved a forecast'],
-      ['Repeat forecasters', data.repeat, 'Saved on 2+ days'],
-      ['Forecasts saved', data.pregame + data.replays, `${number(data.replays)} replays`],
+      ['Forecasts saved', number(saves), `${number(data.pregame)} pregame · ${number(data.replays)} ${data.replays === 1 ? 'replay' : 'replays'}`],
+      ['Forecasters', number(data.forecasters), `of ${number(data.profiles)} cloud profiles`],
+      ['Repeat rate', percent(repeatRate), `${number(data.repeat)} saved on 2+ days`],
+      ['Saves per fan', perFan === null ? '—' : number(perFan), 'Per saving account'],
     ].map(([label, value, note]) => <div key={label}>
-      <dt>{label}</dt><dd>{number(value)}</dd><dd>{note}</dd>
+      <dt>{label}</dt><dd>{value}</dd><dd>{note}</dd>
     </div>)}
   </dl>;
 }
 
 function DailyChart({ daily }) {
-  const [index, select] = useState(daily.length - 1);
-  const peak = Math.max(...daily.map(d => d.pregame + d.replays));
+  const totals = daily.map(d => d.pregame + d.replays);
+  const peak = Math.max(...totals);
+  const busiest = totals.lastIndexOf(peak);
+  const today = daily.length - 1;
+  const [index, select] = useState(() => totals[today] ? today : busiest);
   const selected = daily[index];
   const label = `${date(selected.day)} · ${selected.pregame} pregame · ${selected.replays} replays · ${selected.fans} forecasters`;
   const short = daily.length === 7;
@@ -49,10 +55,16 @@ function DailyChart({ daily }) {
         <input type="range" aria-label="Inspect daily saves" aria-valuetext={label}
           min="0" max={daily.length - 1} value={index} onChange={e => select(Number(e.target.value))} />
       </div>
-      <div className="activity-detail" aria-hidden="true">
+      <div className="activity-detail" aria-live="polite" aria-atomic="true">
         <b>{date(selected.day)}</b><span>{number(selected.pregame)} pregame</span>
         <span>{number(selected.replays)} {selected.replays === 1 ? 'replay' : 'replays'}</span>
         <span>{number(selected.fans)} {selected.fans === 1 ? 'fan' : 'fans'}</span>
+      </div>
+      <div className="activity-jump">
+        <button onClick={() => select(busiest)} aria-pressed={index === busiest}>
+          Peak · {date(daily[busiest].day)} · {number(peak)} {peak === 1 ? 'save' : 'saves'}
+        </button>
+        <button onClick={() => select(today)} aria-pressed={index === today}>Today · UTC</button>
       </div>
     </>}
   </section>;
@@ -99,15 +111,18 @@ function Matchups({ games }) {
 }
 
 function Reach({ data }) {
+  const ranked = features.map(([key, title]) => ({ key, title, count: data.reach[key] ?? 0 }))
+    .sort((a, b) => b.count - a.count);
   return <section className="activity-card">
     <h2>Feature reach</h2>
     {data.started ? <>
-      <p>Unique accounts · since {date(data.started > data.daily[0].day ? data.started : data.daily[0].day)}</p>
+      <p>Share of {number(data.profiles)} cloud profiles · since {date(data.started > data.daily[0].day ? data.started : data.daily[0].day)}</p>
       <ul className="activity-reach">
-        {features.map(([key, title]) => {
-          const count = data.reach[key] ?? 0;
-          return <li key={key}><span>{title}</span><b>{number(count)}</b>
-            <div><i style={{ width: (count / (data.profiles || 1) * 100) + '%' }} /></div>
+        {ranked.map(({ key, title, count }) => {
+          const share = data.profiles ? 100 * count / data.profiles : null;
+          return <li key={key}><span>{title}</span>
+            <b>{number(count)} <small>{percent(share === null ? null : +share.toFixed(1))}</small></b>
+            <div><i style={{ width: (share ?? 0) + '%' }} /></div>
           </li>;
         })}
       </ul>
@@ -119,15 +134,23 @@ function Report({ data, onDenied }) {
   return <>
     <LiveVisitors onDenied={onDenied} />
     <Metrics data={data} />
-    <WeeklyReport onDenied={onDenied} />
     <div className="activity-grid">
       <DailyChart daily={data.daily} />
       <PersonalPicks pregame={data.pregame} picks={data.picks} />
       <Matchups games={data.matchups} />
       <Reach data={data} />
     </div>
-    <p className="activity-note">Live visitors include guest browsers and signed-in accounts. Other metrics cover cloud accounts. Clearing history removes saved forecasts from these totals.
-      Highlight opens count clicks. Today’s UTC totals are partial.</p>
+    <WeeklyReport onDenied={onDenied} />
+    <details className="activity-method">
+      <summary>How to read these numbers</summary>
+      <p>Live visitors combine guest browsers and signed-in accounts active in the past two minutes.
+        Privacy preferences can reduce visitor and feature counts.</p>
+      <p>The 7- and 30-day views include today’s partial UTC data. A fan is a cloud account that saved
+        a forecast. Repeat rate is the share of those accounts saving on at least two distinct UTC days.
+        Clearing history removes those saves from reports.</p>
+      <p>Reach counts each account once per feature. Highlights count opens, even if playback never starts.
+        The weekly report always compares the last two completed Tuesday–Monday weeks in Pacific time.</p>
+    </details>
   </>;
 }
 
@@ -166,9 +189,9 @@ export default function AdminActivity({ authSession, onSignOut }) {
     <main className="activity">
       <header className="activity-toolbar">
         <div>
-          <span className="activity-kicker">Admin dashboard</span>
+          <span className="activity-kicker">NFL Predict · Admin</span>
           <h1>Fan activity</h1>
-          {data && <p>{date(data.daily[0].day)} – {date(data.asOf)} · Updated {new Date(data.asOf).toISOString().slice(11, 16)} UTC</p>}
+          {data && <p>{date(data.daily[0].day)} – {date(data.asOf)} · {new Date(data.asOf).toISOString().slice(11, 16)} UTC · Partial day</p>}
         </div>
         {!denied && <div className="activity-actions">
           <div role="group" aria-label="Activity period">

@@ -69,7 +69,7 @@ function Comparison({ latest, prior }) {
   const [, week, home, away] = game ? game.game.split('-') : [];
   return <div className="week-body">
     <div>
-      <p>Compared with {range(prior)} · Pacific time</p>
+      <p>Completed weeks · Compared with {range(prior)} · Pacific time</p>
       <table aria-label="Weekly forecast activity">
         <thead><tr><th>Activity</th><th>Latest</th><th>Prior</th><th>Change</th></tr></thead>
         <tbody>{rows.map(([label, value, previous]) => <tr key={label}>
@@ -109,8 +109,8 @@ export function WeeklyReport({ onDenied }) {
   return <details className="week-report">
     <summary>
       <b>Weekly report</b>
-      <span>{range(latest)} · PT</span>
-      <strong>{change ? delta(change) + (Math.abs(change) === 1 ? ' save' : ' saves') : 'No change in saves'}</strong>
+      <span>{range(latest)} · Tue–Mon PT</span>
+      <strong className={change < 0 ? 'week-down' : undefined}>{change ? delta(change) + (Math.abs(change) === 1 ? ' save' : ' saves') : 'No change in saves'}</strong>
     </summary>
     <Comparison latest={latest} prior={prior} />
   </details>;

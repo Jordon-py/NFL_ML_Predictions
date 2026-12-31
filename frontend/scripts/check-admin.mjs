@@ -59,14 +59,19 @@ try {
   });
   await mkdir('admin-check', { recursive: true });
   await page.goto(origin + '/admin');
-  await page.getByText('Personal pick rate').waitFor();
+  await page.getByRole('heading', { name: 'Personal pick rate' }).waitFor();
   await page.getByRole('heading', { name: 'Live visitors' }).waitFor();
   assert.equal(await page.locator('.visitor-strip strong').textContent(), '9');
   await page.getByText('Weekly report', { exact: true }).click();
   await page.getByText('Most popular matchup').waitFor();
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.screenshot({ path: 'admin-check/desktop.png', fullPage: true, animations: 'disabled' });
   const slider = page.getByRole('slider');
+  await page.getByRole('button', { name: /Peak/ }).click();
+  assert.match(await slider.getAttribute('aria-valuetext'), /Dec 27/);
+  await page.getByRole('button', { name: /Today/ }).click();
+  assert.match(await slider.getAttribute('aria-valuetext'), /Dec 31/);
   await slider.press('Home');
   assert.match(await slider.getAttribute('aria-valuetext'), /Dec 25/);
   await page.getByText('30 days', { exact: true }).click();
@@ -86,6 +91,7 @@ try {
       items.map(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
     assert.ok(dates.every((rect, i) => !i || rect.left >= dates[i-1].right + 3), 'Date spacing at ' + width);
     if (width === 390 || width === 320) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       await page.screenshot({ path: 'admin-check/mobile-' + width + '.png', fullPage: true, animations: 'disabled' });
     }
   }
@@ -96,6 +102,7 @@ try {
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const csv = await readFile(await (await download).path(), 'utf-8');
   assert.match(csv, /2026-12-02/);
+  assert.ok(csv.includes('Repeat rate (%),52.9'));
   assert.doesNotMatch(csv, /Demo|owner|email/i);
   await page.evaluate(() => { window.deny = true; });
   await page.getByRole('button', { name: 'Refresh dashboard' }).click();
