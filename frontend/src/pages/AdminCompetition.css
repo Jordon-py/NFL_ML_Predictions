@@ -1,0 +1,54 @@
+.competition { margin-block: 1.8rem 1rem; }
+.competition > .activity-heading { margin-bottom: .85rem; }
+.competition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.competition .duel {
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--aqua) 12%, transparent), transparent 65%),
+    radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--warm) 12%, transparent), transparent 65%), var(--surface);
+}
+.duel-results { display: grid; grid-template-columns: 1fr auto 1fr; margin-block: 1.5rem 1rem; }
+.duel-results > div { display: grid; text-align: center; align-content: end; }
+.duel-results > div:first-child { text-align: left; }
+.duel-results > div:last-child { text-align: right; }
+.duel-results b { font-size: clamp(2rem, 5vw, 3.65rem); letter-spacing: -.055em; line-height: 1.25; color: var(--tone); }
+.duel-results div:nth-child(2) b { font-size: 1.6rem; }
+.duel-results small, .favorites small, .roster small { font-size: .8rem; color: var(--mist); }
+.duel-track { display: flex; gap: 3px; height: 14px; margin-bottom: 1.4rem; }
+.duel-track i { border-radius: 3px; min-width: 2px; }
+.duel-track i:first-child { border-radius: 8px 3px 3px 8px; }
+.duel-track i:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.duel p + p, .team-bars { margin-top: .65rem; }
+.team-bars, .roster-scroll { max-height: 20rem; overflow: auto; }
+.team-bars button {
+  display: grid; width: 100%; grid-template-columns: 1fr auto 4.3rem; row-gap: .45rem;
+  align-items: baseline; text-align: left; padding: .72rem .4rem; line-height: 1.25;
+}
+.team-bars button:focus-visible { outline-offset: -3px; }
+.team-bars button[aria-pressed=true] { background: color-mix(in srgb, var(--aqua) 12%, transparent); }
+.team-bars small { text-align: right; }
+.team-track { grid-column: 1/-1; height: 7px; border-radius: 5px; background: var(--rule); }
+.team-track i {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, var(--club), color-mix(in srgb, var(--club) 64%, var(--ink)));
+}
+.competition .roster { padding-block: 0; margin-top: 1rem; }
+.roster summary { padding-block: 1rem; font-weight: 650; cursor: pointer; }
+.roster-tools { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.roster-tools input {
+  flex: 1; min-width: 0; background: transparent; color: var(--ink); font: inherit;
+  font-size: 1rem; border: 1px solid var(--rule); border-radius: 10px; padding-inline: .75rem;
+}
+.roster-tools input::placeholder { color: var(--mist); }
+.roster-tools button:disabled { cursor: default; }
+.roster-scroll, .roster p:last-child { margin-block: .5rem 1rem; }
+.roster table { border-collapse: collapse; width: 100%; text-align: right; }
+.roster th, .roster td { padding: .65rem .28rem; border-bottom: 1px solid var(--rule); }
+.roster th:first-child { text-align: left; overflow-wrap: anywhere; }
+.roster th small { display: block; font-weight: 500; }
+.roster thead th { position: sticky; top: 0; background: var(--panel); }
+@media (max-width: 840px) { .competition-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  .roster table { font-size: .78rem; }
+  .roster th, .roster td { padding-inline: .18rem; }
+  .roster th:first-child { width: 40%; }
+  .roster-tools button { padding-inline: .5rem; }
+}

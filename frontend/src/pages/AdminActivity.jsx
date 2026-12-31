@@ -5,6 +5,7 @@ import { loadActivity } from '../api/neonAccounts';
 import { teamAccent, teamInfo } from '../utils/teams';
 import { activitySummary, features, saveActivity } from '../utils/activityCsv';
 import { LiveVisitors, WeeklyReport } from './Engagement';
+import AdminCompetition from './AdminCompetition';
 import './AdminActivity.css';
 
 const number = n => n.toLocaleString('en-US');
@@ -141,6 +142,7 @@ function Report({ data, onDenied }) {
       <Reach data={data} />
     </div>
     <WeeklyReport onDenied={onDenied} />
+    <AdminCompetition onDenied={onDenied} />
     <details className="activity-method">
       <summary>How to read these numbers</summary>
       <p>Live visitors combine guest browsers and signed-in accounts active in the past two minutes.

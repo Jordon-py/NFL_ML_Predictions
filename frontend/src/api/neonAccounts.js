@@ -100,3 +100,6 @@ export const pingVisitor = (key, member) =>
   read(client.rpc(member ? 'nfl_member_ping' : 'nfl_guest_ping', { browser_key: key }));
 export const loadVisitors = () => read(client.rpc('nfl_admin_live', {}));
 export const loadWeekly = () => read(client.rpc('nfl_admin_weekly', {}));
+
+// Only the admin RPC sees profiles. The public score API receives season/week only.
+export const loadCompetition = scores => read(client.rpc('nfl_admin_competition', { final_scores: scores }));
