@@ -67,7 +67,12 @@ try {
       items => items.some(el => el.scrollWidth > el.clientWidth + 2)
     );
     assert.equal(overflow, false, 'Horizontal overflow at ' + width);
-    if (width === 390) await page.screenshot({ path: 'admin-check/mobile.png', fullPage: true, animations: 'disabled' });
+    const columns = await page.locator('.activity-metrics').evaluate(el =>
+      getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    assert.equal(columns, width <= 840 ? 2 : 4, 'Metric grid at ' + width);
+    if (width === 390 || width === 320) {
+      await page.screenshot({ path: 'admin-check/mobile-' + width + '.png', fullPage: true, animations: 'disabled' });
+    }
   }
   await page.reload();
   await page.waitForSelector('input[max="29"]');

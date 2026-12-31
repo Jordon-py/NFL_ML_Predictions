@@ -171,7 +171,7 @@
 .activity .activity-note { margin-top: 1.3rem; font-size: .79rem; }
 @media (max-width: 840px) {
   .activity-grid { grid-template-columns: minmax(0, 1fr); }
-  .activity-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1rem; }
+  .activity .activity-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1.25rem; }
   .activity-metrics > div:nth-child(odd) { padding-left: 0; border-left: 0; }
   .activity-picks { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1rem; }
   .activity-picks h2 { grid-column: 1/-1; }
@@ -182,7 +182,7 @@
   .activity { width: calc(100% - 1.4rem); font-size: .83rem; }
   .activity-toolbar { margin-bottom: 1rem; }
   .activity-actions { width: 100%; }
-  .activity-metrics dt, .activity-metrics dd:last-child { font-size: .76rem; }
+  .activity-metrics dt, .activity-metrics dd:last-child { font-size: .82rem; }
   .activity-metrics dd:first-of-type { font-size: 1.8rem; }
   .activity-table small { display: block; margin: .25rem 0 0; }
   .activity-table td, .activity-table th:not(:first-child) { padding-left: .32rem; }
@@ -198,6 +198,7 @@
   .activity-actions > button:not(.activity-export) { width: 44px; }
   .activity-metrics > div { display: grid; grid-template-rows: 1fr auto auto; }
   .activity-metrics dt { line-height: 1.35; }
+  .activity-metrics :is(dt,dd) { overflow-wrap: anywhere; }
   .activity-table small { font-size: .82rem; }
   .activity-card { border-radius: 17px; }
 }
