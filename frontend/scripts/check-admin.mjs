@@ -42,6 +42,11 @@ try {
       export const useAccounts = () => ({ isAuthenticated: true, cloud: true, userId: 'test',
         user: { id: 'test', team: 'LV', name: 'Demo', history: [] }, signOut() {} });`);
     if (url.pathname === '/src/api/neonAccounts.js') return js(`
+      export const loadCompetition = async scores => scores === null ? {} :
+        ['TEN','LV','TEN','SF','LV','LAR',null,'TEN','NE'].map((team,i) => ({
+          name: i === 0 ? 'Skyline' : 'Example fan ' + i, team, saves: 12, picks: 4,
+          wins: i % 3, losses: 2, draws: i % 2
+        }));
       export const isAdmin = async () => true;
       export const loadVisitors = async () => ({ guests: 6, accounts: 3 });
       export const pingVisitor = async () => { window.sentPresence = true; };
@@ -62,6 +67,12 @@ try {
   await page.getByRole('heading', { name: 'Personal pick rate' }).waitFor();
   await page.getByRole('heading', { name: 'Live visitors' }).waitFor();
   assert.equal(await page.locator('.visitor-strip strong').textContent(), '9');
+  await page.getByRole('button', { name: /Titans/ }).click();
+  await page.getByText('Skyline').waitFor();
+  await page.getByRole('searchbox').fill('skyline');
+  assert.equal(await page.locator('.roster tbody tr').count(), 1);
+  await page.getByText('Reset', { exact: true }).click();
+  assert.equal(await page.locator('.roster tbody tr').count(), 9);
   await page.getByText('Weekly report', { exact: true }).click();
   await page.getByText('Most popular matchup').waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -78,9 +89,11 @@ try {
   await page.waitForSelector('input[max="29"]');
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await page.getByText('Weekly report', { exact: true }).click();
+  await page.getByRole('button', { name: /Titans/ }).click();
+  await page.getByText('Skyline').waitFor();
   for (const width of [1024, 861, 840, 540, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    const overflow = await page.locator('.activity, .activity-card, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
+    const overflow = await page.locator('.activity, .activity-card, .team-bars, .roster-scroll, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
       items => items.some(el => el.scrollWidth > el.clientWidth + 2)
     );
     assert.equal(overflow, false, 'Horizontal overflow at ' + width);
@@ -103,7 +116,7 @@ try {
   const csv = await readFile(await (await download).path(), 'utf-8');
   assert.match(csv, /2026-12-02/);
   assert.ok(csv.includes('Repeat rate (%),52.9'));
-  assert.doesNotMatch(csv, /Demo|owner|email/i);
+  assert.doesNotMatch(csv, /Demo|owner|email|Skyline/i);
   await page.evaluate(() => { window.deny = true; });
   await page.getByRole('button', { name: 'Refresh dashboard' }).click();
   await page.getByText(/Admin access required/).waitFor();

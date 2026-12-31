@@ -89,3 +89,6 @@ ROLLBACK;
 
 \ir engagement.sql
 \ir test_engagement.sql
+
+\ir admin_competition.sql
+\ir test_admin_competition.sql

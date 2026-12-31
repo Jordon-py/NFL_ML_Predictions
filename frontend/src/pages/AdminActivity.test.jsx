@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import AdminActivity from './AdminActivity';
 import { loadActivity } from '../api/neonAccounts';
 
-vi.mock('../api/neonAccounts', () => ({ loadActivity: vi.fn(), loadVisitors: async () => ({ accounts: 1, guests: 2 }), loadWeekly: async () => null }));
+vi.mock('../api/neonAccounts', () => ({ loadActivity: vi.fn(), loadCompetition: async () => { throw Error('Offline'); }, loadVisitors: async () => ({ accounts: 1, guests: 2 }), loadWeekly: async () => null }));
 vi.mock('../components/NavBar/NavBar', () => ({ default: () => null }));
 
 function show(cloud = true) {

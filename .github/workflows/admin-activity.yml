@@ -4,6 +4,8 @@ on:
     paths:
       - 'database/**'
       - 'frontend/src/pages/AdminActivity*'
+      - 'frontend/src/pages/AdminCompetition*'
+      - 'frontend/src/utils/competition.js'
       - 'frontend/src/pages/Engagement*'
       - 'frontend/src/components/VisitorPresence*'
       - 'frontend/src/components/FeatureReach*'
