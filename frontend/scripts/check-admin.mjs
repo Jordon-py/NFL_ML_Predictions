@@ -43,6 +43,13 @@ try {
         user: { id: 'test', team: 'LV', name: 'Demo', history: [] }, signOut() {} });`);
     if (url.pathname === '/src/api/neonAccounts.js') return js(`
       export const isAdmin = async () => true;
+      export const loadVisitors = async () => ({ guests: 6, accounts: 3 });
+      export const pingVisitor = async () => { window.sentPresence = true; };
+      const sample = { start: '2026-12-22', end: '2026-12-28', forecasters: 34, repeat: 12, saves: 142,
+        pregame: 121, replays: 21, picks: 35, coverage: 'complete', reach: { predictions: 39, history: 12 },
+        peak: { day: '2026-12-27', saves: 45 }, topGame: { game: '2026-16-DET-NYG', fans: 16 } };
+      export const loadWeekly = async () => ({ latest: sample, prior: {
+        ...sample, start: '2026-12-15', end: '2026-12-21', saves: 122, forecasters: 26, pregame: 101 } });
       export const recordFeature = async () => {};
       export async function loadActivity(days) {
         if (window.deny) throw { code: '42501' };
@@ -53,6 +60,10 @@ try {
   await mkdir('admin-check', { recursive: true });
   await page.goto(origin + '/admin');
   await page.getByText('Personal pick rate').waitFor();
+  await page.getByRole('heading', { name: 'Live visitors' }).waitFor();
+  assert.equal(await page.locator('.visitor-strip strong').textContent(), '9');
+  await page.getByText('Weekly report', { exact: true }).click();
+  await page.getByText('Most popular matchup').waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: 'admin-check/desktop.png', fullPage: true, animations: 'disabled' });
   const slider = page.getByRole('slider');
@@ -61,9 +72,10 @@ try {
   await page.getByText('30 days', { exact: true }).click();
   await page.waitForSelector('input[max="29"]');
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await page.getByText('Weekly report', { exact: true }).click();
   for (const width of [1024, 861, 840, 540, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    const overflow = await page.locator('.activity, .activity-card, .activity-actions, .activity-metrics').evaluateAll(
+    const overflow = await page.locator('.activity, .activity-card, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
       items => items.some(el => el.scrollWidth > el.clientWidth + 2)
     );
     assert.equal(overflow, false, 'Horizontal overflow at ' + width);
@@ -77,6 +89,7 @@ try {
       await page.screenshot({ path: 'admin-check/mobile-' + width + '.png', fullPage: true, animations: 'disabled' });
     }
   }
+  assert.equal(await page.evaluate(() => !!window.sentPresence), false);
   await page.reload();
   await page.waitForSelector('input[max="29"]');
   const download = page.waitForEvent('download');

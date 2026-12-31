@@ -16,6 +16,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import VisitorPresence from './components/VisitorPresence';
 import FeatureReach from './components/FeatureReach';
 import FanTheme from './components/FanTheme';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -170,6 +171,7 @@ function App() {
   return (
     <ErrorBoundary>
       <Router>
+        <VisitorPresence cloud={authSession.cloud} />
         <div className="app-container">
           {authSession.warning && <div role="alert" className="profile-warning">{authSession.warning}</div>}
           <Suspense fallback={<div role="status" aria-live="polite">Loading...</div>}>

@@ -86,3 +86,6 @@ ROLLBACK;
 
 \ir admin_activity.sql
 \ir test_admin_activity.sql
+
+\ir engagement.sql
+\ir test_engagement.sql

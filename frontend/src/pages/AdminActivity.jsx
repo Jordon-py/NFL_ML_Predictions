@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import NavBar from '../components/NavBar/NavBar';
 import { loadActivity } from '../api/neonAccounts';
 import { teamAccent, teamInfo } from '../utils/teams';
 import { features, saveActivity } from '../utils/activityCsv';
+import { LiveVisitors, WeeklyReport } from './Engagement';
 import './AdminActivity.css';
 
 const number = n => n.toLocaleString('en-US');
@@ -114,16 +115,18 @@ function Reach({ data }) {
   </section>;
 }
 
-function Report({ data }) {
+function Report({ data, onDenied }) {
   return <>
+    <LiveVisitors onDenied={onDenied} />
     <Metrics data={data} />
+    <WeeklyReport onDenied={onDenied} />
     <div className="activity-grid">
       <DailyChart daily={data.daily} />
       <PersonalPicks pregame={data.pregame} picks={data.picks} />
       <Matchups games={data.matchups} />
       <Reach data={data} />
     </div>
-    <p className="activity-note">Cloud accounts only. Clearing history removes saved forecasts from these totals.
+    <p className="activity-note">Live visitors include guest browsers and signed-in accounts. Other metrics cover cloud accounts. Clearing history removes saved forecasts from these totals.
       Highlight opens count clicks. Today’s UTC totals are partial.</p>
   </>;
 }
@@ -153,6 +156,7 @@ export default function AdminActivity({ authSession, onSignOut }) {
     return () => { active = false; };
   }, [cloud, days, revision, key]);
 
+  const onDenied = useCallback(() => setReport({ denied: true, days, revision }), [days, revision]);
   const current = report?.days === days && report.revision === revision ? report : null;
   const data = current?.data;
   const reload = () => refresh(n => n + 1);
@@ -188,7 +192,7 @@ export default function AdminActivity({ authSession, onSignOut }) {
       {denied ? <p role="alert">Admin access required. <Link to="/settings">Back to account</Link></p>
         : !current ? <p role="status">Loading activity…</p>
         : !data ? <p role="alert">Unable to load activity. <button onClick={reload}>Try again</button></p>
-        : <Report key={days} data={data} />}
+        : <Report key={days} data={data} onDenied={onDenied} />}
     </main>
   </>;
 }

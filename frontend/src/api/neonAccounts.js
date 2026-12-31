@@ -7,7 +7,7 @@ import { buildMatchupKey } from '../utils/gameUtils';
 
 // Public endpoints only. Neon Auth supplies the token and Postgres enforces ownership.
 const client = createClient({
-  auth: { url: import.meta.env.VITE_NEON_AUTH_URL || 'https://ep-hidden-mountain-bf29u9z3.neonauth.c-5.us-west-2.aws.neon.tech/neondb/auth' },
+  auth: { allowAnonymous: true, url: import.meta.env.VITE_NEON_AUTH_URL || 'https://ep-hidden-mountain-bf29u9z3.neonauth.c-5.us-west-2.aws.neon.tech/neondb/auth' },
   dataApi: { url: import.meta.env.VITE_NEON_DATA_API_URL || 'https://ep-hidden-mountain-bf29u9z3.apirest.c-5.us-west-2.aws.neon.tech/neondb/rest/v1' },
 });
 
@@ -95,3 +95,8 @@ export async function savePick({ id, generation }, game, scores) {
 export const isAdmin = () => read(client.rpc('nfl_is_admin', {}));
 export const loadActivity = days => read(client.rpc('nfl_admin_activity', { window_days: days }));
 export const recordFeature = feature => read(client.rpc('nfl_record_feature', { feature_name: feature }));
+
+export const pingVisitor = (key, member) =>
+  read(client.rpc(member ? 'nfl_member_ping' : 'nfl_guest_ping', { browser_key: key }));
+export const loadVisitors = () => read(client.rpc('nfl_admin_live', {}));
+export const loadWeekly = () => read(client.rpc('nfl_admin_weekly', {}));
