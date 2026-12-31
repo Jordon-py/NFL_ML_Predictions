@@ -6,7 +6,7 @@ import './LandingPage.css';
 
 export default function LandingPage({ authSession }) {
   const from = useLocation().state?.from;
-  const destination = ['/history', '/stats', '/settings'].includes(from) ? from
+  const destination = ['/history', '/stats', '/settings', '/admin'].includes(from) ? from
     : from ? getDashboardDestination(from) : null;
   const slate = parseSlateLink(destination?.split('?')[1]);
 

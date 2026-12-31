@@ -90,3 +90,8 @@ export async function savePick({ id, generation }, game, scores) {
     .eq('owner', id).eq('generation', generation).eq('game', buildMatchupKey(game))
     .eq('kind', 'pregame').eq('saved_at', game.ts).select('pick_home,pick_away').single());
 }
+
+// The capability controls navigation only. Postgres checks every report request.
+export const isAdmin = () => read(client.rpc('nfl_is_admin', {}));
+export const loadActivity = days => read(client.rpc('nfl_admin_activity', { window_days: days }));
+export const recordFeature = feature => read(client.rpc('nfl_record_feature', { feature_name: feature }));

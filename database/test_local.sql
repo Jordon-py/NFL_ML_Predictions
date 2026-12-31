@@ -83,3 +83,6 @@ END $$;
 SET LOCAL test.owner='b';
 DO $$ BEGIN ASSERT (SELECT count(*) FROM public.nfl_picks)=1; END $$;
 ROLLBACK;
+
+\ir admin_activity.sql
+\ir test_admin_activity.sql

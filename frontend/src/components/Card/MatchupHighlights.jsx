@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useFeatureReach } from '../FeatureReach';
 import { getMatchupHighlights } from '../../api/client.js';
 import { getGameSeason, getGameWeek, normalizeTeamCode } from '../../utils/gameUtils.js';
 import { teamName } from '../../utils/matchupDisplay.js';
@@ -8,6 +9,8 @@ const officialChannel = 'https://www.youtube.com/@NFL/search';
 const videoId = /^[A-Za-z0-9_-]{11}$/;
 function HighlightsPanel({ match }) {
   const [result, setResult] = useState({ loading: false, videos: null });
+  const report = useFeatureReach();
+  const opened = () => report('highlights');
   const [playing, setPlaying] = useState(null);
   const { season, week, away_team, home_team } = match;
   const search = new URLSearchParams({
@@ -53,14 +56,14 @@ function HighlightsPanel({ match }) {
                 title={video.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                 referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
             ) : video.embeddable === true ? (
-              <button className={styles.play} type="button" onClick={() => setPlaying(video.video_id)}
+              <button className={styles.play} type="button" onClick={() => { opened(); setPlaying(video.video_id); }}
                 aria-label={`Play ${video.title}`}>
                 <img alt="" src={`https://i.ytimg.com/vi/${video.video_id}/hqdefault.jpg`} loading="lazy"/>
                 <span aria-hidden="true">▶</span>
               </button>
-            ) : <a href={`https://www.youtube.com/watch?v=${video.video_id}`} target="_blank" rel="noopener noreferrer" aria-label={`Watch ${video.title}`}><img className={styles.thumbnail} alt="" src={`https://i.ytimg.com/vi/${video.video_id}/hqdefault.jpg`} loading="lazy"/></a>}
+            ) : <a onClick={opened} href={`https://www.youtube.com/watch?v=${video.video_id}`} target="_blank" rel="noopener noreferrer" aria-label={`Watch ${video.title}`}><img className={styles.thumbnail} alt="" src={`https://i.ytimg.com/vi/${video.video_id}/hqdefault.jpg`} loading="lazy"/></a>}
             <p>{video.title}</p>
-            <a href={`https://www.youtube.com/watch?v=${video.video_id}`} target="_blank" rel="noopener noreferrer">
+            <a onClick={opened} href={`https://www.youtube.com/watch?v=${video.video_id}`} target="_blank" rel="noopener noreferrer">
               Watch on YouTube ↗
             </a>
           </div>
