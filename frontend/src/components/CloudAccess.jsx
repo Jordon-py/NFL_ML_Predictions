@@ -33,8 +33,78 @@ function DefaultDestination({ user }) {
   return <Navigate replace to={admin ? '/admin' : profileDestination(user)} />;
 }
 
+function AdminPassword({ access, email, setEmail, useCode }) {
+  const [mode, setMode] = useState('login');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  function switchTo(next) {
+    setMode(next);
+    setError('');
+    setSaved(false);
+  }
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const address = email.trim();
+    setBusy(true);
+    setError('');
+    try {
+      if (mode === 'request') {
+        await access.sendResetCode(address);
+        switchTo('reset');
+      } else if (mode === 'reset') {
+        await access.resetPassword(address, fields.get('otp').trim(), fields.get('password'));
+        switchTo('login');
+        setSaved(true);
+      } else {
+        const profile = await access.passwordLogin(address, fields.get('password'));
+        if (profile?.needsProfile) {
+          await access.cancelSignup();
+          setError('Use an existing administrator account.');
+        }
+      }
+    } catch {
+      setError(mode === 'request' ? 'Could not send a code. Try again in a minute.'
+        : mode === 'reset' ? 'Could not save the password. Check your code or request another.'
+        : 'Could not sign in. Check your details or use an email code.');
+    } finally { setBusy(false); }
+  }
+  return <section className="profile-panel landing-login access-signin" aria-label="Admin sign in">
+    <header className="access-heading">
+      <h2>{mode === 'login' ? 'Admin sign in' : 'Set or reset password'}</h2>
+      <p>{mode === 'reset' ? 'Enter the code sent to ' + email + ' and choose a password.'
+        : mode === 'request' ? 'Verify your admin email to set a password.' : 'Use your verified administrator account.'}</p>
+    </header>
+    <form key={mode} className="profile-form" onSubmit={submit} onChange={() => setError('')}>
+      {saved && <p role="status">Password saved. Sign in below.</p>}
+      {mode !== 'reset' && <label>Email address
+        <input type="email" required autoComplete="username" value={email} disabled={busy}
+          autoCapitalize="none" onChange={e => setEmail(e.target.value)} />
+      </label>}
+      {mode === 'reset' && <label>Verification code
+        <input name="otp" type="text" required inputMode="numeric" autoComplete="one-time-code" disabled={busy} />
+      </label>}
+      {mode !== 'request' && <label>{mode === 'reset' ? 'New password' : 'Password'}
+        <input name="password" type="password" required disabled={busy} minLength={mode === 'reset' ? 8 : undefined}
+          autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} />
+      </label>}
+      {error && <p role="alert" className="profile-error">{error}</p>}
+      <button className="profile-action" type="submit" disabled={busy}>
+        {busy ? 'Please wait…' : mode === 'reset' ? 'Save password' : mode === 'request' ? 'Send setup code' : 'Sign in'}
+      </button>
+      <button className="profile-link" type="button" disabled={busy}
+        onClick={() => switchTo(mode === 'request' ? 'login' : 'request')}>
+        {mode === 'login' ? 'Set or reset password' : mode === 'reset' ? 'Request another code' : 'Back to sign in'}
+      </button>
+      <button className="profile-action secondary" type="button" disabled={busy} onClick={useCode}>Use email code instead</button>
+    </form>
+  </section>;
+}
+
 export default function CloudAccess({ session, destination }) {
-  const [step, setStep] = useState('signin');
+  const [step, setStep] = useState(destination === '/admin' ? 'password' : 'signin');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [realName, setRealName] = useState('');
@@ -63,6 +133,9 @@ export default function CloudAccess({ session, destination }) {
     <ProfilePicker session={session} destination={destination} />
     {session.cloudAccess && <button className="profile-action secondary" onClick={() => move('signin')}>Sign in with email</button>}
   </div>;
+
+  if (adminEntry && step === 'password') return <AdminPassword access={session.cloudAccess}
+    email={email} setEmail={setEmail} useCode={() => move('signin')} />;
 
   function move(next) {
     setError('');
@@ -172,6 +245,8 @@ export default function CloudAccess({ session, destination }) {
         onClick={() => move(origin.current)}>Change email or request a new code</button>}
       {(step === 'team' || step === 'details') &&
         <button type="button" className="profile-link" disabled={busy} onClick={cancel}>Cancel signup</button>}
+      {initial && adminEntry && <button type="button" className="profile-link" disabled={busy}
+        onClick={() => move('password')}>Use password instead</button>}
       {initial && !adminEntry && <>
         <span className="landing-divider">or</span>
         <button type="button" className="profile-action secondary" disabled={busy} onClick={() => move('local')}>

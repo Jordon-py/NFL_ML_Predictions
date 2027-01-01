@@ -114,13 +114,13 @@
 }
 .landing-access .profile-form { gap: 1rem; }
 .landing-access .profile-form label { gap: .55rem; }
-.landing-access .profile-form input:is([type="text"], [type="email"]) {
+.landing-access .profile-form input:is([type="text"], [type="email"], [type="password"]) {
   background: #0e1a26;
   border: 1px solid #435467;
   height: 52px;
   border-radius: .75rem;
 }
-.landing-access .profile-form input:is([type="text"], [type="email"]):focus-visible {
+.landing-access .profile-form input:is([type="text"], [type="email"], [type="password"]):focus-visible {
   border-color: var(--mint);
   outline: 3px solid #5df7cd33;
   outline-offset: 0;

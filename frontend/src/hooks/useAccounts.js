@@ -75,9 +75,9 @@ export function useAccounts(api = loadNeon) {
     return profile;
   }
 
-  async function enter(email, code) {
+  async function enter(email, code, passwordLogin = false) {
     const service = await api();
-    pendingOwner.current = await service.verify(email, code);
+    pendingOwner.current = passwordLogin ? await service.verifyPassword(email, code) : await service.verify(email, code);
     channel.current?.postMessage('session changed');
     return openVerified();
   }
@@ -138,6 +138,9 @@ export function useAccounts(api = loadNeon) {
 
   if (!user) return { ...device, loading, warning: warning || device.warning,
     cloudAccess: device.user ? null : { requestCode: async email => (await api()).send(email), enter,
+      passwordLogin: (email, password) => enter(email, password, true),
+      sendResetCode: async email => (await api()).sendResetCode(email),
+      resetPassword: async (email, otp, password) => (await api()).resetPassword(email, otp, password),
       register: openVerified, cancelSignup } };
 
   return { cloud: true, user, userId: 'neon:' + id, isAuthenticated: true, warning, refresh,
