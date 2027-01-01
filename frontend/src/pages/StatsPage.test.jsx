@@ -17,6 +17,9 @@ it('keeps service readiness visible when the schedule fails and retries to an ex
   expect(await within(status).findByText('Ready')).toBeTruthy();
   expect(await within(status).findByText(/Model v1 · Trained/)).toBeTruthy();
   expect(within(status).getByText(/does not measure prediction accuracy/)).toBeTruthy();
+  const intelligence = within(status).getByRole('link', { name: /NFL Predict Intelligence/i });
+  expect(intelligence.href).toBe('https://nfl-predict.fm-vegas.chatgpt.site/');
+  expect(intelligence.target).toBe('_blank');
   expect(await screen.findByText(/Couldn’t load the schedule/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh overview' }));
   expect((await screen.findByRole('link', { name: 'Open Week 16' })).getAttribute('href')).toBe('/app?season=2026&week=16');

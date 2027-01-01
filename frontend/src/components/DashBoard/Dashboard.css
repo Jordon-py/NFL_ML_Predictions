@@ -81,7 +81,26 @@
   flex: 1 1 21rem;
   gap: .25rem .95rem;
 }
-.dashboard__kicker { grid-column: 1 / -1; }
+.dashboard__seasonRow {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+.dashboard__seasonRow a {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-height: 2rem;
+  color: var(--mint);
+  font-size: .85rem;
+  font-weight: 650;
+  text-underline-offset: .2em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.dashboard__seasonRow a svg { width: 1em; height: 1em; }
+.dashboard__seasonRow a:hover { text-decoration-color: currentColor; }
 .dashboard__shortStart { display: none; }
 .dashboard__weekLinks { display: flex; flex-wrap: wrap; gap: .35rem; grid-column: 1 / -1; }
 .dashboard__weekLinks .dashboard__utility { padding-inline: .5rem; }
@@ -233,6 +252,11 @@
 
 @media (max-width: 820px) {
   .dashboard__titleWrap { flex-basis: 100%; }
+  .dashboard__seasonRow a {
+    padding-inline: .45rem;
+    border-radius: .5rem;
+    background: var(--sheet, #071720cc);
+  }
   .dashboard__subtitle { flex: 1 1 8rem; line-height: 1.4; }
   .dashboard__hero { row-gap: .32rem; }
   .dashboard__weekLinks { justify-content: space-between; }

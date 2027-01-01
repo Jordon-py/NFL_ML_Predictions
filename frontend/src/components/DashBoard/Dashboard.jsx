@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import IntelligenceLink from "../IntelligenceLink.jsx";
 import TeamGrid from "../Card/TeamGrid.jsx";
 import TeamLight from './TeamLight';
 import { isTeam } from '../../utils/teams';
@@ -270,7 +271,10 @@ export default function Dashboard({
             ? <TeamLight team={authSession.user.team} />
             : <div className="dashboard__backdrop" aria-hidden="true" />}
           <div className="dashboard__titleWrap">
-            <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
+            <div className="dashboard__seasonRow">
+              <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
+              <IntelligenceLink compact />
+            </div>
             <h1 className="dashboard__title" aria-label={scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}>
               <button type="button" className="dashboard__picker" aria-label="Jump to week" title="Jump to week"
                 ref={pickerButton} disabled={scheduleLoading} aria-expanded={pickerOpen}
