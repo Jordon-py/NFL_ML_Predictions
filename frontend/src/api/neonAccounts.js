@@ -103,3 +103,15 @@ export const loadWeekly = () => read(client.rpc('nfl_admin_weekly', {}));
 
 // Only the admin RPC sees profiles. The public score API receives season/week only.
 export const loadCompetition = scores => read(client.rpc('nfl_admin_competition', { final_scores: scores }));
+
+export const sendResetCode = email =>
+  read(client.auth.emailOtp.sendVerificationOtp({ email, type: 'forget-password' }));
+
+export const resetPassword = (email, otp, password) =>
+  read(client.auth.emailOtp.resetPassword({ email, otp, password }));
+
+export async function verifyPassword(email, password) {
+  const { user } = await read(client.auth.signIn.email({ email, password }));
+  if (!user?.emailVerified || user.email.toLowerCase() !== email.toLowerCase()) throw Error('Verification failed');
+  return user.id;
+}

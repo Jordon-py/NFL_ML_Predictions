@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { isAdmin } from '../api/neonAccounts';
@@ -40,9 +40,37 @@ it.each([['/admin/?source=mail','Admin dashboard'],['/history','History'],['/app
     await screen.findByText(expected);
     expect(isAdmin).not.toHaveBeenCalled();
   });
-it('offers only email-code access on the dedicated admin screen', () => {
+it('offers private cloud access on the dedicated admin screen', () => {
   render(<MemoryRouter><LandingPage adminEntry authSession={{ cloudAccess: {} }} /></MemoryRouter>);
   expect(screen.getByText('Admin sign in')).toBeTruthy();
   expect(screen.queryByText('Sign up')).toBeNull();
   expect(screen.queryByText(/browser-only/i)).toBeNull();
+});
+
+it('sets a password with an inbox code and keeps code login available', async () => {
+  const access = { sendResetCode: vi.fn(), resetPassword: vi.fn(), passwordLogin: vi.fn(), requestCode: vi.fn() };
+  render(<MemoryRouter><LandingPage adminEntry authSession={{ cloudAccess: access }} /></MemoryRouter>);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  const fill = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const email = 'test@example.test';
+  fill('Email address', email);
+  click('Set or reset password');
+  click('Send setup code');
+  await screen.findByLabelText('New password');
+  expect(access.sendResetCode).toHaveBeenCalledWith(email);
+  fill('Verification code', '123456');
+  fill('New password', 'sample-password');
+  click('Save password');
+  await screen.findByText(/Password saved/);
+  expect(access.resetPassword).toHaveBeenCalledWith(email, '123456', 'sample-password');
+  expect(screen.getByLabelText('Password').value).toBe('');
+  fill('Password', 'sample-password');
+  access.passwordLogin.mockRejectedValueOnce(Error('failed'));
+  click('Sign in');
+  await screen.findByRole('alert');
+  expect(access.passwordLogin).toHaveBeenCalledWith(email, 'sample-password');
+  click('Use email code instead');
+  click('Email me a code');
+  await screen.findByLabelText('Verification code');
+  expect(access.requestCode).toHaveBeenCalledWith(email);
 });
