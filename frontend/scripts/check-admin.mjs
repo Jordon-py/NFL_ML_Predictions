@@ -26,6 +26,16 @@ function fixture(days) {
     replays: daily.reduce((sum, d) => sum + d.replays, 0) };
 }
 
+const fixtures = ['ATL-TB','BAL-CLE','CHI-GB','DAL-JAX','DEN-BUF','DET-NYG','IND-CIN','KC-SF',
+  'LV-TEN','MIA-LAC','MIN-WAS','NO-ARI','NYJ-NE','PHI-HOU','PIT-CAR','SEA-LAR'];
+const modelRows = fixtures.map((pair,i) => ({
+  game: '2026-16-' + pair, home: 24 + i % 4, away: 20, homeChance: .61, awayChance: .39,
+}));
+const results = fixtures.map((pair, i) => ({
+  home_team: pair.split('-')[0], away_team: pair.split('-')[1], week: 16, season: 2026, status: 'final',
+  home_score: 20 + [3,1,5,19,12,2,7,-14,4,31,-7,20,10,13,9,6][i], away_score: 20,
+}));
+
 const browser = await chromium.launch({ channel: 'chrome' });
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
 try {
@@ -36,12 +46,16 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/schedule/results') return route.fulfill({
+      json: results, headers: { 'access-control-allow-origin': '*' },
+    });
     if (url.origin !== origin) return route.abort();
     const js = body => route.fulfill({ contentType: 'text/javascript', body });
     if (url.pathname === '/src/hooks/useAccounts.js') return js(`
       export const useAccounts = () => ({ isAuthenticated: true, cloud: true, userId: 'test',
         user: { id: 'test', team: 'LV', name: 'Demo', history: [] }, signOut() {} });`);
     if (url.pathname === '/src/api/neonAccounts.js') return js(`
+      export const loadModelForecasts = async () => (${JSON.stringify(modelRows)});
       export const loadCompetition = async scores => scores === null ? {} :
         ['TEN','LV','TEN','SF','LV','LAR',null,'TEN','NE'].map((team,i) => ({
           name: i === 0 ? 'Skyline' : 'Example fan ' + i, team, saves: 12, picks: 5,
@@ -78,6 +92,13 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.screenshot({ path: 'admin-check/desktop.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('img', { name: '87.5% correct' }).waitFor();
+  await page.getByRole('button', { name: '2 Missed' }).click();
+  assert.equal(await page.locator('.plot-field button').count(), 2);
+  await page.getByRole('button', { name: 'Total', exact: true }).click();
+  await page.getByText('Show all games').click();
+  await page.locator('.plot-field button').first().press('End');
+  assert.equal(await page.locator('.plot-field button').last().getAttribute('aria-pressed'), 'true');
   const slider = page.getByRole('slider');
   await page.getByRole('button', { name: /Peak/ }).click();
   assert.match(await slider.getAttribute('aria-valuetext'), /Dec 27/);
@@ -91,9 +112,10 @@ try {
   await page.getByText('Weekly report', { exact: true }).click();
   await page.getByRole('button', { name: /Titans/ }).click();
   await page.getByText('Skyline').waitFor();
+  await page.getByRole('img', { name: '87.5% correct' }).waitFor();
   for (const width of [1024, 861, 840, 540, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    const overflow = await page.locator('.activity, .activity-card, .team-bars, .roster-scroll, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
+    const overflow = await page.locator('.activity, .activity-card, .model-report, .forecast-grid, .team-bars, .roster-scroll, .activity-actions, .activity-metrics, .week-body, .visitor-strip, .week-report').evaluateAll(
       items => items.some(el => el.scrollWidth > el.clientWidth + 2)
     );
     assert.equal(overflow, false, 'Horizontal overflow at ' + width);

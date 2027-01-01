@@ -92,3 +92,6 @@ ROLLBACK;
 
 \ir admin_competition.sql
 \ir test_admin_competition.sql
+
+\ir admin_forecasts.sql
+\ir test_admin_forecasts.sql

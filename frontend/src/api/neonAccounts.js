@@ -115,3 +115,5 @@ export async function verifyPassword(email, password) {
   if (!user?.emailVerified || user.email.toLowerCase() !== email.toLowerCase()) throw Error('Verification failed');
   return user.id;
 }
+
+export const loadModelForecasts = () => read(client.rpc('nfl_admin_forecasts', {}));
