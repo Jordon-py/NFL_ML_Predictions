@@ -145,6 +145,10 @@ function ProtectedAppShell({ authSession, onSignOut }) {
   // Capture only incoming links. An explicit sign-out must not carry one person's route to the next.
   const [incoming] = useState(() => authSession.isAuthenticated ? null : location.pathname + location.search);
   if (!authSession.isAuthenticated) {
+    // Keep the admin URL across refreshes and email-app switches.
+    if (/^\/admin\/?$/i.test(location.pathname)) {
+      return <LandingPage authSession={authSession} adminEntry />;
+    }
     return <Navigate to="/" replace state={incoming ? { from: incoming } : null} />;
   }
 
