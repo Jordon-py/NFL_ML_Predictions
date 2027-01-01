@@ -9,6 +9,7 @@ import { MAX_WEEK, makeSlateLink } from "../../utils/slateLinks.js";
 import "./Dashboard.css";
 import { useScorePrompt } from "../ScorePick";
 import WeekCoach from "./WeekCoach.jsx";
+import WeekCarousel from './WeekCarousel.jsx';
 
 function formatKickoff(value) {
   if (!value) return "TBD";
@@ -387,6 +388,9 @@ export default function Dashboard({
               onFocus={(event) => event.target.select()} />}
           </div>
         </section>
+
+        {!scheduleLoading && !scheduleError && safeGames[0]?.away_team &&
+          <WeekCarousel schedule={safeGames} />}
 
         {scheduleError ? (
           <section className="dashboard__notice dashboard__notice--error" role="alert">
