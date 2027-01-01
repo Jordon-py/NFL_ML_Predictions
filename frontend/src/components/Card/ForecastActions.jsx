@@ -20,14 +20,19 @@ function ScoreSummary({ awayTeam, homeTeam, awayScore, homeScore }) {
 }
 
 // One focusable control survives request, retry and result. Bulk actions never take focus.
-export default function ForecastActions({ matchup, prediction, forecast, showingScore, loading, error, kickoffHasPassed, onClick, onReset }) {
+export default function ForecastActions({ matchup, prediction, forecast, showingScore, concealed, loading, error, kickoffHasPassed, onClick, onReset }) {
   const [expanded, setExpanded] = React.useState(false);
   const [requested, setRequested] = React.useState(false);
   const panelId = React.useId();
   const action = React.useRef(null);
-  const ready = forecast.hasPrediction && !error;
+  const ready = forecast.hasPrediction && !error && !concealed;
   const open = ready && expanded;
   const hasBothScores = Number.isFinite(forecast.awayScore) && Number.isFinite(forecast.homeScore);
+
+  // Opening the dialog moved focus off this button. Announce the result on return.
+  React.useEffect(() => {
+    if (concealed) setRequested(true);
+  }, [concealed]);
 
   function collapse() {
     setExpanded(false);
@@ -35,7 +40,7 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
   }
 
   function activate() {
-    if (loading) return;
+    if (loading || concealed) return;
     if (ready) setExpanded(!open);
     else {
       setRequested(true);
@@ -43,7 +48,7 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
     }
   }
 
-  const actionLabel = loading ? 'Calculating forecast…' : error ? 'Try again'
+  const actionLabel = concealed ? 'Prediction hidden' : loading ? 'Calculating forecast…' : error ? 'Try again'
     : kickoffHasPassed ? 'Run historical forecast' : 'Generate prediction';
 
   return (
@@ -87,7 +92,7 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
           className={ready ? styles.disclosure : styles.predictButton}
           onClick={activate} onBlur={() => setRequested(false)}
           disabled={!ready && typeof onClick !== 'function'}
-          aria-disabled={loading || undefined}
+          aria-disabled={loading || concealed || undefined}
           aria-expanded={ready ? open : undefined}
           aria-controls={ready ? panelId : undefined}>
           {ready ? (

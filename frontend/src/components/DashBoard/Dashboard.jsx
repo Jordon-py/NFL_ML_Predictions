@@ -152,7 +152,7 @@ export default function Dashboard({
     }
   };
 
-  const [offerPick, pickPrompt] = useScorePrompt(authSession?.savePick);
+  const [offerPick, pickPrompt, concealed] = useScorePrompt(authSession?.savePick);
   const slateRevision = useRef(0);
   useEffect(() => {
     slateRevision.current++;
@@ -307,10 +307,11 @@ export default function Dashboard({
             {canStepWeek && !scheduleLoading && !scheduleError && safeGames.length > 0 && (
               <WeekCoach key={`${userId}-${loadedSeason}-${weekValue}`}
                 season={loadedSeason} week={Number(weekValue)} userId={userId}
+                concealed={concealed}
                 onForecast={forecast => {
                   const game = safeGames.find(item => buildMatchupKey(item) === buildMatchupKey(forecast));
                   if (game && authSession?.savePick && Date.parse(game.kickoff) > Date.now()) {
-                    void onPredict(game, { coachForecast: forecast });
+                    return onPredict(game, { coachForecast: forecast });
                   }
                 }} />
             )}
@@ -419,6 +420,7 @@ export default function Dashboard({
             week={weekValue ?? selectedWeek}
             games={safeGames}
             predictions={safePredictions}
+            concealed={concealed}
             loading={safeLoading}
             errors={safeErrors}
             onPredict={onPredict}

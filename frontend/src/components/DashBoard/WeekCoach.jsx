@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { getWeekForecasts, premiumChat } from "../../api/client.js";
 import { coachReply, shortcuts } from "./coachReplies.js";
+import { buildMatchupKey } from "../../utils/gameUtils.js";
 import "./WeekCoach.css";
 
-export default function WeekCoach({ season, week, userId, onForecast }) {
+export default function WeekCoach({ season, week, userId, onForecast, concealed }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
@@ -51,11 +52,12 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
         return;
       }
       if (rank && result?.favorites?.length) weeklyResult.current = result;
-      setMessages((items) => [...items, answer]);
       const game = !rank && result?.has_prediction ? result.prediction : null;
       const sameGame = game && lastMatchup.current?.away_team === game.away_team
         && lastMatchup.current?.home_team === game.home_team;
-      if (game && !sameGame) onForecast?.(game);
+      // Let the score prompt take effect before the coach's live log can announce a winner.
+      if (game && !sameGame) await onForecast?.(game);
+      setMessages((items) => [...items, { ...answer, gameKey: game && buildMatchupKey(game) }]);
       lastMatchup.current = game;
     } catch {
       setFailed(request);
@@ -85,8 +87,10 @@ export default function WeekCoach({ season, week, userId, onForecast }) {
         </div>
         <div ref={log} className="week-coach__messages" role="log" aria-label="Coach conversation"
           tabIndex={messages.length ? 0 : -1}>
-          {messages.map(({ author, text }, index) => (
-            <p key={index}><strong>{author}</strong>{text}</p>
+          {messages.map(({ author, text, gameKey }, index) => (
+            <p key={index}><strong>{author}</strong>
+              {concealed?.has(gameKey) ? 'Forecast ready' : text}
+            </p>
           ))}
           {pending && <p>Checking Week {week}…</p>}
         </div>
