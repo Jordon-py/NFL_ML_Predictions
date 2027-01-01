@@ -11,6 +11,14 @@ vi.mock("../Card/TeamGrid.jsx", () => ({
 afterEach(cleanup);
 
 describe("compact predictions dashboard", () => {
+  it("opens Intelligence separately even when no matchups are available", () => {
+    render(<Dashboard />);
+    const link = screen.getByRole("link", { name: /NFL Predict Intelligence/i });
+    expect(link.href).toBe("https://nfl-predict.fm-vegas.chatgpt.site/");
+    expect(link.target).toBe("_blank");
+    expect(link.relList.contains("noopener")).toBe(true);
+  });
+
   it("keeps season/week selection and restores the upcoming schedule", () => {
     const loadScheduleForWeek = vi.fn();
     render(<Dashboard week={5} seasonContext={{ current_season: 2026 }} loadScheduleForWeek={loadScheduleForWeek} />);

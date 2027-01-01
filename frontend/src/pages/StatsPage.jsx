@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import IntelligenceLink from '../components/IntelligenceLink.jsx';
 import NavBar from '../components/NavBar/NavBar.jsx';
 import { buildHistorySummaryFromEntries, getCompletedScores, getHealthStatus, getModelStatus, getNextWeekSchedule } from '../api/client.js';
 import { buildMatchupKey, getGameWeek } from '../utils/gameUtils.js';
@@ -94,6 +95,7 @@ export default function StatsPage({ authSession, onSignOut }) {
             <p>{model.bundle_version ? `Model ${model.bundle_version}` : 'Model version unavailable'}
               {trainedLabel ? ` · Trained ${trainedLabel} (UTC)` : ' · Training date unavailable'}</p>}
           <p>Ready means forecasts can run. It does not measure prediction accuracy.</p>
+          <IntelligenceLink />
         </section>
         <section className={styles.panel} aria-labelledby="upcoming-games-heading" aria-busy={schedule.status === 'loading'}>
           <h2 id="upcoming-games-heading">Upcoming games</h2>
