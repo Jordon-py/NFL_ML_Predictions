@@ -175,7 +175,7 @@ function scoreView(game) {
 }
 
 // Only score changes draw attention. The clock never triggers an animation.
-function Points({ value, live }) {
+function Points({ value, live, masked }) {
   const ref = React.useRef(null);
   const previous = React.useRef(null);
   React.useEffect(() => {
@@ -186,31 +186,32 @@ function Points({ value, live }) {
     }
     previous.current = live ? value : null;
   }, [live, value]);
-  return <td ref={ref} className={styles.points}>{showScore(value)}</td>;
+  return <td ref={ref} className={styles.points} aria-hidden={masked || undefined}>
+    {masked ? '••' : showScore(value)}
+  </td>;
 }
 
 // Keep the row order away/home for assistive technology and mirror it on screen.
-function MatchupBoard({ matchup, teams, forecast, loading, error, score }) {
+function MatchupBoard({ matchup, teams, forecast, loading, error, score, concealed }) {
   const { hasScoreDetails, hasProbability, hasPrediction, complementary, awayPct } = forecast;
   const board = React.useRef(null);
-  const rail = React.useRef(null);
-  const wasLoading = React.useRef(false);
+  const waiting = React.useRef(false);
 
-  // Only new forecasts animate. Reopening saved picks or filtering the grid stays quiet.
+  // Focus only the model values. Restored cards, logos and live scores stay still.
   React.useLayoutEffect(() => {
-    const arrived = wasLoading.current && !loading && hasPrediction && !error;
-    wasLoading.current = loading;
-    if (arrived && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-      board.current.animate?.(
-        [{ opacity: .76, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
-        { duration: 240, easing: 'ease-out' }
-      );
-      rail.current?.animate?.(
-        [{ opacity: .3, transform: 'scaleY(.3)' }, { opacity: 1, transform: 'scaleY(1)' }],
-        { duration: 340, easing: 'ease-out' }
-      );
+    const reveal = waiting.current && !loading && !concealed && hasPrediction && !error;
+    waiting.current = loading || concealed;
+    if (reveal && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      const values = [styles.chance, styles.split];
+      if (!score) values.push(styles.points);
+      board.current.querySelectorAll(values.map(name => '.' + name).join(',')).forEach(value => {
+        value.animate?.(
+          [{ filter: 'blur(6px)', opacity: .5 }, { filter: 'blur(0)', opacity: 1 }],
+          { duration: 240, easing: 'ease-out' }
+        );
+      });
     }
-  }, [loading, hasPrediction, error]);
+  }, [loading, concealed, hasPrediction, error, score]);
 
   return (
     <div className={styles.board} data-odds={hasProbability} ref={board}>
@@ -219,7 +220,7 @@ function MatchupBoard({ matchup, teams, forecast, loading, error, score }) {
           <><span className={styles.projected}>{score?.phase ?? 'Projected'}</span><span className={styles.dash} /></>
         ) : <span className={styles.versus}>VS</span>}
       </div>
-      <table className={styles.scoreboard} aria-label={score?.label ?? (hasPrediction ? 'Forecast' : 'Teams')}>
+      <table className={styles.scoreboard} aria-label={score?.label ?? (concealed ? 'Forecast hidden' : hasPrediction ? 'Forecast' : 'Teams')}>
         {(hasPrediction || score) && (
           <thead className={styles.srOnly}>
             <tr>
@@ -238,18 +239,19 @@ function MatchupBoard({ matchup, teams, forecast, loading, error, score }) {
                 <span className={styles.teamName}>{name}</span>
               </th>
               {hasProbability && (
-                <td className={styles.chance} data-favorite={complementary && chance > 50}>
-                  {chance == null ? '—' : `${chance}%`}
+                <td className={styles.chance} aria-hidden={concealed || undefined}
+                  data-favorite={!concealed && complementary && chance > 50}>
+                  {concealed ? '••%' : chance == null ? '—' : `${chance}%`}
                 </td>
               )}
-              {(score || hasScoreDetails) && <Points live={score?.live} value={points} />}
+              {(score || hasScoreDetails) && <Points live={score?.live} value={points} masked={concealed && !score} />}
             </tr>
           ))}
         </tbody>
       </table>
       {hasProbability && <span className={styles.oddsLabel} aria-hidden="true">{score ? 'Model win chance' : 'Win chance'}</span>}
-      {complementary && (
-        <div ref={rail} className={styles.split} aria-hidden="true"
+      {complementary && !concealed && (
+        <div className={styles.split} aria-hidden="true"
           data-leader={awayPct === 50 ? 'even' : awayPct > 50 ? 'away' : 'home'}
           style={{ '--away-share': `${awayPct}%` }}>
           {awayPct > 0 && awayPct < 100 && <span />}
@@ -303,6 +305,7 @@ function MatchupBoard({ matchup, teams, forecast, loading, error, score }) {
 export default function Card({
   matchup,
   prediction,
+  concealed = false,
   title,
   status,
   starred = false,
@@ -410,13 +413,14 @@ export default function Card({
           </div>
         </header>
 
-        <MatchupBoard matchup={matchup} teams={teams} forecast={forecast} loading={loading} error={error} score={score} />
+        <MatchupBoard matchup={matchup} teams={teams} forecast={forecast} loading={loading} error={error}
+          score={score} concealed={concealed} />
         <span className={styles.srOnly} aria-live="polite" aria-atomic="true">
           {score && `${score.label}. ${awayTeam} ${game.away_score}, ${homeTeam} ${game.home_score}.`}
         </span>
         <GameWeather game={game} conditions={conditions} started={kickoffHasPassed} loading={weatherLoading} />
         <MatchupHighlights matchup={matchup} final={score?.state === 'final'} />
-        <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast} showingScore={!!score}
+        <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast} showingScore={!!score} concealed={concealed}
           loading={loading} error={error} kickoffHasPassed={kickoffHasPassed} onClick={onClick} onReset={onReset} />
       </div>
 

@@ -6,6 +6,8 @@ import { canPick, hasPick } from '../utils/personalScores';
 import { showScore, teamName } from '../utils/matchupDisplay';
 import './ScorePick.css';
 
+const REVEAL_SECONDS = 12;
+
 function ScoreField({ code, value, onChange, logo, side }) {
   return (
     <label className="score-field">
@@ -20,13 +22,21 @@ function ScoreField({ code, value, onChange, logo, side }) {
   );
 }
 
-function ScoreDialog({ game, onSave, close }) {
+function ScoreDialog({ game, onSave, close, blind }) {
   const ref = useRef(null);
   const [away, setAway] = useState(String(game.pick_away ?? ''));
   const [home, setHome] = useState(String(game.pick_home ?? ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const editing = hasPick(game);
+  const [idleReveal, setIdleReveal] = useState(false);
+  const hidden = blind && !idleReveal;
+  // Only an empty draft can time out. Never submit, close, or change either field.
+  useEffect(() => {
+    if (!hidden || away || home || busy || error) return;
+    const timer = setTimeout(() => setIdleReveal(true), REVEAL_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [hidden, away, home, busy, error]);
   const valid = [away, home].every(input => /^\d{1,3}$/.test(input));
   const difference = Number(away) - Number(home);
   const verdict = difference === 0 ? 'Tie game' :
@@ -60,6 +70,7 @@ function ScoreDialog({ game, onSave, close }) {
 
   return (
     <dialog className="score-dialog" ref={ref} aria-labelledby="pick-title" aria-describedby="pick-help"
+      onClick={e => { if (e.target === e.currentTarget && !away && !home && !busy) close(); }}
       onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
       <form onSubmit={submit} onChange={() => setError('')}
         onKeyDown={event => {
@@ -70,7 +81,11 @@ function ScoreDialog({ game, onSave, close }) {
         }}>
         <div className="pick-eyebrow">Week {game.week} &nbsp; / &nbsp; {game.away_team} at {game.home_team}</div>
         <h2 id="pick-title">{editing ? 'Edit your pick' : 'What’s your call?'}</h2>
-        <p className="pick-model">Model prediction <strong>{game.away_team} {showScore(game.away_score)} – {showScore(game.home_score)} {game.home_team}</strong></p>
+        <p className="pick-model" aria-live="polite" aria-atomic="true">
+          Model prediction <strong aria-hidden={hidden || undefined}>
+            {hidden ? '•• – ••' : `${game.away_team} ${showScore(game.away_score)} – ${showScore(game.home_score)} ${game.home_team}`}
+          </strong>
+        </p>
         <div className="pick-fields">
           <ScoreField side="away" code={game.away_team} logo={game.away_logo} value={away} onChange={setAway} />
           <span aria-hidden="true">–</span>
@@ -79,7 +94,9 @@ function ScoreDialog({ game, onSave, close }) {
         <div className="pick-call" aria-live="polite">{valid
           ? verdict + ' · ' + (Number(away) + Number(home)) + ' total points'
           : 'Enter your final score'}</div>
-        <p id="pick-help">Optional · Edit in History until kickoff.</p>
+        <p id="pick-help">{!hidden ? 'Optional · Edit in History until kickoff.'
+          : away || home || error ? 'Save or skip to reveal the prediction.'
+          : `Save or skip to reveal, or wait ${REVEAL_SECONDS} seconds.`}</p>
         {error && <p role="alert">{error}</p>}
         <div className="pick-actions">
           <button type="button" disabled={busy} onClick={() => close()}>{editing ? 'Cancel' : 'Skip'}</button>
@@ -109,8 +126,11 @@ export function useScorePrompt(save, inHistory = false) {
     if (scores && !inHistory) setNotice('Saved · ' + game.away_team + ' ' + scores.pick_away + ' – ' + scores.pick_home + ' ' + game.home_team);
     setQueue(list => list.slice(1));
   }
+  // Scope the mask to new forecasts, including any waiting behind the open dialog.
+  const concealed = new Set(inHistory ? [] : queue.filter(row => !hasPick(row)).map(buildMatchupKey));
   return [offer, game || notice ? createPortal(game
-    ? <ScoreDialog key={buildMatchupKey(game)} game={game} onSave={save} close={close} />
+    ? <ScoreDialog key={buildMatchupKey(game)} game={game} onSave={save} close={close}
+        blind={concealed.has(buildMatchupKey(game))} />
     : <div role="status" className="pick-notice">{notice}{!inHistory && <Link to="/history">History →</Link>}</div>,
-  document.body) : null];
+  document.body) : null, concealed];
 }

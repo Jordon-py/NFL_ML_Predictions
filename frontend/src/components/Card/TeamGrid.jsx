@@ -91,6 +91,7 @@ export default function TeamGrid({
   games = [],
   isLoading = false,
   predictions = {},
+  concealed,
   loading = {},
   errors = {},
   onPredict,
@@ -140,9 +141,13 @@ export default function TeamGrid({
   );
   if (order !== 'schedule') {
     // filter() produced a fresh list, so the parent schedule is never reordered.
+    const rank = ({ game }) => {
+      const key = buildMatchupKey(game);
+      return concealed?.has(key) ? null : rankValue(predictions?.[key], order);
+    };
     visible.sort((a, b) => {
-      const first = rankValue(predictions?.[buildMatchupKey(a.game)], order);
-      const second = rankValue(predictions?.[buildMatchupKey(b.game)], order);
+      const first = rank(a);
+      const second = rank(b);
       if (first == null) return second == null ? 0 : 1;
       return second == null ? -1 : second - first;
     });
@@ -396,6 +401,7 @@ export default function TeamGrid({
               conditions={conditions.games[key]}
               weatherLoading={conditions.loading}
               prediction={prediction}
+              concealed={concealed?.has(key)}
               loading={isGameLoading}
               error={errorMessage}
               onClick={typeof onPredict === 'function' ? () => onPredict(matchup) : undefined}

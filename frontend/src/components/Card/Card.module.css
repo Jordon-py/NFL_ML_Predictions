@@ -291,6 +291,11 @@ div.cardInner {
   color: #d1dfed;
 }
 .home .chance { justify-content: flex-end; }
+.scoreboard td[aria-hidden="true"] {
+  filter: blur(6px);
+  opacity: .5;
+  user-select: none;
+}
 .chance[data-favorite="true"] { color: var(--mint); font-weight: 780; }
 .oddsLabel {
   position: absolute;
