@@ -6,6 +6,7 @@ import { teamAccent, teamInfo } from '../utils/teams';
 import { activitySummary, features, saveActivity } from '../utils/activityCsv';
 import { LiveVisitors, WeeklyReport } from './Engagement';
 import AdminCompetition from './AdminCompetition';
+import AdminForecasts from './AdminForecasts';
 import './AdminActivity.css';
 
 const number = n => n.toLocaleString('en-US');
@@ -135,6 +136,7 @@ function Report({ data, onDenied }) {
   return <>
     <LiveVisitors onDenied={onDenied} />
     <Metrics data={data} />
+    <AdminForecasts onDenied={onDenied} />
     <div className="activity-grid">
       <DailyChart daily={data.daily} />
       <PersonalPicks pregame={data.pregame} picks={data.picks} />

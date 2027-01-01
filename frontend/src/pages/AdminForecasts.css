@@ -1,0 +1,149 @@
+.model-report {
+  --hit: #54ebbe;
+  --ocean: #36bdf8;
+  --miss: #ff8295;
+  --sun: #ffb364;
+  --model-ink: #b3a6ff;
+  margin: 1.4rem 0 1.65rem;
+}
+[data-fan-mode="light"] .model-report {
+  --hit: #007860;
+  --ocean: #137dde;
+  --miss: #bd234f;
+  --sun: #ce580d;
+  --model-ink: #6247c3;
+}
+.model-report .activity-heading { align-items: center; }
+.model-report h2 { font-size: clamp(1.3rem, 2vw, 1.55rem); }
+.model-report h3 { margin: 0; font-size: 1.04rem; font-weight: 670; letter-spacing: -.025em; }
+.model-report select {
+  max-width: 100%;
+  min-height: 44px;
+  padding: .5rem .8rem;
+  font: 600 .86rem var(--font-sans);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.forecast-grid { display: grid; grid-template-columns: minmax(290px, 1fr) minmax(0, 2.1fr); gap: 1rem; margin-top: .8rem; }
+.forecast-grid .forecast-dial-card {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 18% 0, color-mix(in srgb, var(--ocean) 12%, transparent), transparent 57%),
+    radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--hit) 7%, transparent), transparent 58%), var(--surface);
+}
+.forecast-dial-card h3 { text-align: left; }
+.accuracy-dial { position: relative; margin: auto; width: min(238px, 96%); padding-block: .6rem; }
+.accuracy-dial svg { display: block; width: 100%; height: auto; }
+.accuracy-dial > div { position: absolute; inset: 0; display: grid; place-content: center; }
+.accuracy-dial strong { font-size: 2.5rem; font-weight: 690; line-height: 1.18; letter-spacing: -.065em; }
+.accuracy-dial span { font-size: .81rem; color: var(--mist); margin-top: .2rem; }
+.model-report .correct { --result: var(--hit); }
+.model-report .missed { --result: var(--miss); }
+.forecast-counts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.model-report .forecast-counts button {
+  padding: .35rem .15rem;
+  display: flex;
+  gap: .42rem;
+  align-items: center;
+  justify-content: center;
+  font-size: .8rem;
+  background: color-mix(in srgb, var(--result) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--result) 25%, transparent);
+}
+.forecast-counts b { font-size: 1.28rem; color: var(--result); }
+.model-report .forecast-counts button:disabled { opacity: 1; cursor: default; }
+.model-report .forecast-counts button[aria-pressed="true"] { border-color: var(--result); }
+.model-report .forecast-dial-card p, .model-report .forecast-method, .model-report .plot-help p {
+  font-size: .79rem; line-height: 1.5; margin-top: .8rem;
+}
+.forecast-grid .forecast-plot {
+  background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--model-ink) 10%, transparent), transparent 54%), var(--surface);
+}
+.forecast-mode { display: flex; background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 12px; }
+.model-report .forecast-mode button { font-size: .8rem; padding-inline: .8rem; }
+.model-report .forecast-mode button[aria-pressed=true] { color: var(--model-ink); background: color-mix(in srgb,var(--model-ink) 17%,transparent); }
+.forecast-legend { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; margin: .65rem 0 .35rem; font-size: .78rem; color: var(--mist); }
+.forecast-legend > span:last-child { margin-left: auto; }
+.forecast-legend b { color: var(--ink); }
+.forecast-key::before, .final-key::before, .miss-key::before { content: ''; display: inline-block; margin-right: .48rem; width: .56rem; height: .56rem; }
+.forecast-key::before { background: var(--model-ink); transform: rotate(45deg); }
+.miss-key::before { background: var(--miss); border-radius: 50%; }
+.final-key::before { background: var(--hit); border-radius: 50%; }
+.plot-area { display: flex; --height: 168px; --offset: 1.25rem; }
+.plot-axis, .plot-field { height: var(--height); position: relative; margin-top: var(--offset); }
+.plot-axis { min-width: 2.4rem; font-size: .72rem; color: var(--mist); }
+.plot-axis span { position: absolute; right: .55rem; transform: translateY(-50%); }
+.plot-scroll { overflow-x: auto; flex: 1; min-width: 0; scrollbar-color: var(--outline) transparent; scrollbar-width: thin; }
+.plot-field {
+  display: grid;
+  grid-template-columns: repeat(var(--games), minmax(0, 1fr));
+  min-width: calc(var(--games) * 2.2rem);
+  margin-bottom: 2.6rem;
+}
+.plot-field > i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--rule); }
+.plot-field > i.baseline { border-top: 1px solid color-mix(in srgb,var(--ink) 42%,transparent); }
+.activity .plot-field button {
+  position: relative;
+  padding: 0;
+  height: 100%;
+  border-radius: 0;
+  font-size: .7rem;
+  color: var(--mist);
+  font-weight: 620;
+}
+.plot-field button[aria-pressed=true] {
+  background: linear-gradient(to top, color-mix(in srgb,var(--result) 15%,transparent), color-mix(in srgb,var(--result) 4%, transparent));
+}
+.plot-field button span { position: absolute; top: calc(100% + 1rem); left: 50%; transform: translateX(-50%); }
+.plot-field button[aria-pressed=true] span { color: var(--result); font-weight: 800; }
+.plot-field button i { position: absolute; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.plot-field button .plot-stem {
+  transform: translateX(-50%); width: 5px; border-radius: 8px;
+  background: linear-gradient(var(--result),var(--model-ink)); opacity: .64;
+}
+.plot-field .missed .plot-stem { background: linear-gradient(var(--model-ink),var(--result)); }
+.plot-final {
+  width: .8rem; height: .8rem; background: var(--result); border-radius: 50%;
+  box-shadow: 0 0 0 4px color-mix(in srgb,var(--result) 13%,transparent), 0 0 15px color-mix(in srgb,var(--result) 36%,transparent);
+}
+.plot-field button .plot-prediction {
+  width: .56rem; height: .56rem; background: var(--model-ink);
+  border: 1px solid var(--panel); transform: translate(-50%, -50%) rotate(45deg);
+}
+.game-inspect {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .6rem;
+  padding: .7rem .9rem; margin-top: .3rem; border-radius: 12px; border-left: 3px solid var(--result);
+  background: color-mix(in srgb, var(--result) 6%, transparent);
+}
+.game-inspect strong, .game-inspect small { display: block; }
+.game-inspect strong { font-size: .92rem; }
+.game-inspect small { color: var(--mist); font-size: .78rem; }
+.game-inspect > div:nth-child(2) small { color: var(--result); }
+.plot-help { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; justify-content: space-between; }
+.model-report .plot-help button { min-height: 44px; font-size: .78rem; color: var(--aqua); padding-inline: .35rem; }
+@media (max-width: 900px) {
+  .forecast-grid { grid-template-columns: minmax(0,1fr); }
+  .forecast-grid .forecast-dial-card { display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 1rem; }
+  .forecast-dial-card h3 { grid-column: 1/-1; }
+  .accuracy-dial { grid-row: 2/4; width: min(185px, 100%); container-type: inline-size; }
+  .accuracy-dial strong { font-size: min(17cqw, 2rem); }
+  .accuracy-dial span { font-size: min(7cqw, .8rem); }
+  .forecast-counts { grid-template-columns: 1fr; align-self: end; }
+  .forecast-dial-card p { align-self: start; }
+}
+@media (max-width: 540px) {
+  .forecast-legend > span:last-child { margin-left: 0; }
+  .plot-area { --height: 152px; }
+  .game-inspect { display: grid; grid-template-columns: 1fr 1fr; padding-inline: .6rem; }
+  .game-inspect strong { font-size: .84rem; }
+  .forecast-grid .forecast-dial-card { column-gap: .5rem; }
+}
+
+@media (max-width: 600px) {
+  .plot-field { min-width: calc(var(--games) * 44px); }
+  .model-report .plot-help button { padding-inline: 0; }
+}
