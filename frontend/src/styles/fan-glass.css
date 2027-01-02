@@ -332,7 +332,6 @@
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-bar { background: var(--outline); }
 [data-fan-mode] .team-grid__summary progress::-webkit-progress-value { background: var(--streak); }
 [data-fan-mode] .team-grid__summary progress::-moz-progress-bar { background: var(--streak); }
-[data-fan-mode] .team-grid__search svg { z-index: 1; stroke: var(--mist); }
 [data-fan-mode] .team-grid__active { color: var(--accent); }
 
 [data-fan-mode] .team-grid__btn:not(.team-grid__btn--ghost),
@@ -350,7 +349,7 @@
 [data-fan-mode] .team-grid__btn--ghost:not([aria-pressed=true]):hover { background: var(--solid); }
 [data-fan-mode] :is(.team-grid__warning,.dashboard__notice--error,.week-coach [role=alert],.score-dialog [role=alert]) { color: var(--danger); }
 [data-fan-mode] .profile-panel .danger { color: var(--danger); }
-[data-fan-mode] :is(.team-grid__search,.dashboard__share,.week-coach,.score-field,.history-chart__toolbar) input,
+[data-fan-mode] :is(.dashboard__share,.week-coach,.score-field,.history-chart__toolbar) input,
 [data-fan-mode] :is(.team-grid__filter,.dashboard__control,.history-chart__controls) select,
 [data-fan-mode] .profile-account .profile-form input[type=text] {
   background: var(--sheet); color: var(--ink); border-color: var(--outline); caret-color: var(--accent);
@@ -363,7 +362,7 @@
 }
 [data-fan-mode] .navBar__link:focus-visible { outline-offset: -3px; }
 
-[data-fan-mode] :is(.team-grid__search input,.team-grid__btn--ghost) {
+[data-fan-mode] .team-grid__btn--ghost {
   -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
 }
 
@@ -389,7 +388,7 @@
 [data-fan-mode] .profile-panel :is(p,small) { color: var(--mist); }
 [data-fan-mode] :is(.profile-shortcuts a,.profile-link,.club-options summary strong) { color: var(--accent); }
 [data-fan-mode] .profile-panel :is(.profile-privacy,.club-options) { border-color: var(--rule); }
-[data-fan-mode] .profile-form .team-tile { color: var(--ink); background-color: var(--control); border-color: var(--outline); }
+[data-fan-mode] .team-picker .team-tile { color: var(--ink); background-color: var(--control); border-color: var(--outline); }
 [data-fan-mode] .team-grid-picks input:checked + .team-tile {
   color: var(--accent); background-color: var(--solid); border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent), var(--button-edge);

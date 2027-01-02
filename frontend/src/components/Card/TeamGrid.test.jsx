@@ -33,15 +33,21 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const filtersButton = () => screen.getByRole("button", { name: "Filters & sort" });
+function selectTeam(code) {
+  const toggle = filtersButton();
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  const picker = screen.getByRole("group", { name: "Filter by team" });
+  fireEvent.click(within(picker).getByRole("radio", { name: name => name.endsWith("(" + code + ")") }));
+}
+
 describe("TeamGrid slate filters", () => {
-  it("filters by team search and predicts only the visible slate", () => {
+  it("filters by selected team and predicts only the visible slate", () => {
     const onPredictAll = vi.fn();
 
     render(<TeamGrid week={1} games={games} onPredictAll={onPredictAll} />);
 
-    fireEvent.change(screen.getByLabelText("Search games by team or stadium"), {
-      target: { value: "DAL" },
-    });
+    selectTeam("DAL");
 
     expect(screen.queryByText("Buffalo Bills")).toBeNull();
     expect(screen.getByText("Philadelphia Eagles")).toBeTruthy();
@@ -142,7 +148,7 @@ it("retries only failures visible under the current filter", () => {
   const onPredictAll = vi.fn();
   render(<TeamGrid games={games} onPredictAll={onPredictAll}
     errors={{ "2025-1-BUF-KC": "offline", "2025-1-PHI-DAL": "offline" }} />);
-  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "PHI" } });
+  selectTeam("PHI");
   fireEvent.click(screen.getByRole("button", { name: "Retry 1 failed" }));
   expect(onPredictAll.mock.lastCall[0].map((game) => game.home_team)).toEqual(["PHI"]);
 });
@@ -154,29 +160,34 @@ it("distinguishes a historical forecast from a pregame forecast", () => {
   expect(screen.queryByRole("button", { name: "Generate prediction" })).toBeNull();
 });
 
-it("finds both teams by code, fallback name, matchup, or venue and clears with Escape", () => {
+it("offers all 32 teams, matches either side and clears just the team selection", () => {
   render(<TeamGrid games={games} />);
-  const search = screen.getByRole("searchbox");
-  for (const query of ["Bills", "BUF vs. KC", "chiefs @ bills", "Highmark Stadium", "Kansas City"]) {
-    fireEvent.change(search, { target: { value: query } });
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.getByText("Buffalo Bills")).toBeTruthy();
-  }
-  fireEvent.change(search, { target: { value: "DAL vs BUF" } });
-  expect(screen.queryAllByRole("article")).toHaveLength(0);
-  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByRole("radio")).toBeNull();
+  selectTeam("BUF");
+  expect(screen.getAllByRole("radio")).toHaveLength(32);
+  expect(screen.getByRole("radio", { name: "Buffalo Bills (BUF)" }).checked).toBe(true);
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  selectTeam("KC");
+  expect(screen.getByText("Buffalo Bills")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Filter games by prediction state"), { target: { value: "open" } });
+  selectTeam("LV");
+  expect(screen.getByText("No games match these filters.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "All teams" }));
+  expect(screen.getByLabelText("Filter games by prediction state").value).toBe("open");
   expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
 });
 
-it("distinguishes short team codes from names and accepts legacy abbreviations", () => {
+it("matches legacy schedule codes with current team tiles", () => {
   render(<TeamGrid games={[
     { ...games[0], home_abbr: "NYJ", away_abbr: "BUF" },
-    { ...games[1], home_abbr: "NE", away_abbr: "LAR" },
+    { ...games[1], home_abbr: "WSH", away_abbr: "LA" },
   ]} />);
-  for (const query of ["NE", "STL", "LA @ NE", "Los Angeles Rams"]) {
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+  for (const code of ["WAS", "LAR"]) {
+    selectTeam(code);
     expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.getByText("New England Patriots")).toBeTruthy();
+    expect(within(screen.getByRole("article")).getByText("Washington Commanders")).toBeTruthy();
   }
 });
 
@@ -218,29 +229,28 @@ it("keeps undated games out of both time filters and displays a timezone on vali
   expect(screen.getAllByRole("article")).toHaveLength(1);
 });
 
-it("keeps the active search and visible bulk action when the mobile finder closes", () => {
+it("keeps the selected team and scoped bulk action when filters close", () => {
   const onPredictAll = vi.fn();
   render(<TeamGrid games={games} onPredictAll={onPredictAll} />);
-  const find = screen.getByRole("button", { name: "Find" });
-  fireEvent.click(find);
-  expect(find.getAttribute("aria-expanded")).toBe("true");
-  const search = screen.getByRole("searchbox");
-  fireEvent.change(search, { target: { value: "BUF" } });
+  const find = filtersButton();
+  selectTeam("BUF");
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(find.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(find);
+  expect(screen.queryByRole("radio")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Predict visible" }));
   expect(onPredictAll.mock.lastCall[0].map(game => game.home_team)).toEqual(["BUF"]);
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getAllByRole("article")).toHaveLength(2);
   fireEvent.click(find);
-  fireEvent.keyDown(search, { key: "Escape" });
+  fireEvent.keyDown(screen.getByRole("radio", { name: "Buffalo Bills (BUF)" }), { key: "Escape" });
   expect(find.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("shows weekly progress even when searches hide completed games", () => {
+it("shows weekly progress even when filters hide completed games", () => {
   const props = { games, predictions: { "2025-1-BUF-KC": { home_score: 17 } } };
   const { rerender } = render(<TeamGrid {...props} loading={{ "2025-1-PHI-DAL": true }} />);
-  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "DAL" } });
+  selectTeam("DAL");
   const bar = screen.getByRole("progressbar", { name: "Weekly predictions completed" });
   expect([bar.value, bar.max]).toEqual([1, 2]);
   expect(screen.getByText(/1 of 2 predicted/).textContent).toBe("1 of 2 predicted · 1 running · 1 shown");
@@ -271,7 +281,7 @@ it("ranks raw projections, leaves incomplete games last and restores the origina
   expect(screen.queryByRole("combobox")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(teams()).toEqual(["Detroit", "Kansas", "Dallas"]);
-  expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+  expect(document.activeElement).toBe(toggle);
   expect(schedule).toEqual([third, ...games]);
 });
 

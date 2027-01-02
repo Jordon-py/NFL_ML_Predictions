@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Card from './Card.jsx';
+import TeamPicker from '../TeamPicker.jsx';
 import Star from './Star.jsx';
 import { useGameStars } from '../../hooks/useGameStars';
 import {
@@ -11,9 +12,14 @@ import {
   getGameSeason,
   normalizeMatchup,
 } from '../../utils/gameUtils.js';
-import { gameMatchesSearch, kickoffStatus, kickoffTime } from '../../utils/matchupDisplay.js';
+import { kickoffStatus, kickoffTime, teamName } from '../../utils/matchupDisplay.js';
 import { useGameDay, isLive } from '../../hooks/useGameDay.js';
 import './TeamGrid.css';
+
+function matchesTeam(game, team) {
+  const { home_team, away_team } = normalizeMatchup(game);
+  return home_team === team || away_team === team;
+}
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'All games' },
@@ -100,7 +106,7 @@ export default function TeamGrid({
   onPredictAll,
   isBulkLoading = false,
 } = {}) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [teamFilter, setTeamFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [kickoffFilter, setKickoffFilter] = useState('all');
   const [order, setOrder] = useState('schedule');
@@ -110,8 +116,6 @@ export default function TeamGrid({
   const starFilter = useRef(null);
   const filtersId = useId();
   const filtersButton = useRef(null);
-  const finder = useRef(null);
-  const search = useRef(null);
   const safeGames = Array.isArray(games) ? games : [];
   const first = !isLoading && safeGames[0];
   const { scores, conditions } = useGameDay(getGameSeason(first), getGameWeek(first));
@@ -138,7 +142,7 @@ export default function TeamGrid({
     (!starredOnly || starred) &&
     (kickoffFilter === 'all' || kickoffFilter === kickoff || (kickoffFilter === 'live' && isLive(update))) &&
     (statusFilter === 'all' || statusFilter === status) &&
-    gameMatchesSearch({ ...game, stadium: update?.venue || game.stadium }, searchQuery)
+    (!teamFilter || matchesTeam(game, teamFilter))
   );
   if (order !== 'schedule') {
     // filter() produced a fresh list, so the parent schedule is never reordered.
@@ -159,24 +163,24 @@ export default function TeamGrid({
     status === 'error' && !predictions?.[buildMatchupKey(game)]
   ).map(({ game }) => game);
   const activeFilters = [
+    teamFilter && teamName(teamFilter),
     starredOnly && 'Starred on this browser',
     statusFilter !== 'all' && STATUS_FILTERS.find(({ value }) => value === statusFilter)?.label,
     kickoffFilter !== 'all' && { live: 'Live now', upcoming: 'Upcoming', past: 'Kickoff passed', unknown: 'Time TBD' }[kickoffFilter],
   ].filter(Boolean);
-  const hasActiveFilters = Boolean(searchQuery.trim()) || activeFilters.length > 0;
+  const hasActiveFilters = activeFilters.length > 0;
   const sortLabel = order !== 'schedule' ? GAME_ORDERS[order] : '';
   const closeFilters = () => {
     setFiltersOpen(false);
-    (finder.current?.getClientRects().length ? finder : filtersButton).current?.focus();
+    filtersButton.current?.focus();
   };
   const clearFilters = () => {
-    setSearchQuery('');
+    setTeamFilter('');
     setStatusFilter('all');
     setKickoffFilter('all');
     setStarredOnly(false);
     setOrder('schedule');
-    if (finder.current?.getClientRects().length && !filtersOpen) finder.current.focus();
-    else search.current?.focus();
+    filtersButton.current?.focus();
   };
 
   const safeWeek = week ?? getGameWeek(safeGames[0]) ?? '—';
@@ -261,36 +265,9 @@ export default function TeamGrid({
           </div>
         </header>
 
-        <button ref={finder} type="button" aria-expanded={filtersOpen} aria-controls={filtersId + '-tools'}
-          className="team-grid__btn team-grid__btn--ghost team-grid__find"
-          onClick={() => filtersOpen ? closeFilters() : setFiltersOpen(true)}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-          </svg>
-          {filtersOpen ? 'Done' : 'Find'}
-        </button>
-        <div className="team-grid__tools" id={filtersId + '-tools'} aria-label="Slate filters"
-          onKeyDown={event => {
-            if (event.key === 'Escape' && filtersOpen && !(event.target === search.current && searchQuery)) {
-              closeFilters();
-            }
-          }}>
-          <label className="team-grid__search">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-            </svg>
-            <input
-              ref={search} type="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') setSearchQuery('');
-              }}
-              placeholder="Team or stadium"
-              aria-label="Search games by team or stadium"
-            />
-          </label>
-
+        <div className="team-grid__tools" onKeyDown={event => {
+          if (event.key === 'Escape' && filtersOpen) closeFilters();
+        }}>
           {profileId && (
             <button type="button" className="team-grid__btn team-grid__btn--ghost team-grid__stars"
               ref={starFilter} aria-pressed={starredOnly}
@@ -308,49 +285,63 @@ export default function TeamGrid({
               <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
               <circle cx="8.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" />
             </svg>
-            <span>Filters &amp; sort</span>
+            <span>Filters<span className="team-grid__long"> &amp; sort</span></span>
           </button>
           <div className="team-grid__options" id={filtersId} hidden={!filtersOpen}>
-            <label className="team-grid__filter">
-              <span>Status</span>
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-                aria-label="Filter games by prediction state"
-              >
-                {STATUS_FILTERS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="team-grid__selects">
+              <label className="team-grid__filter">
+                <span>Status</span>
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  aria-label="Filter games by prediction state"
+                >
+                  {STATUS_FILTERS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <label className="team-grid__filter">
-              <span>Kickoff</span>
-              <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
-                aria-label="Filter games by kickoff">
-                <option value="all">All kickoffs</option>
-                <option value="live">Live now ({liveCount})</option>
-                <option value="upcoming">Upcoming</option>
-                <option value="past">Kickoff passed</option>
-                {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
-              </select>
-            </label>
+              <label className="team-grid__filter">
+                <span>Kickoff</span>
+                <select value={kickoffFilter} onChange={(event) => setKickoffFilter(event.target.value)}
+                  aria-label="Filter games by kickoff">
+                  <option value="all">All kickoffs</option>
+                  <option value="live">Live now ({liveCount})</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Kickoff passed</option>
+                  {(kickoffFilter === 'unknown' || rows.some((row) => row.kickoff === 'unknown')) && <option value="unknown">Time TBD</option>}
+                </select>
+              </label>
 
-            <label className="team-grid__filter">
-              <span>Sort by</span>
-              <select value={order} onChange={(event) => setOrder(event.target.value)} aria-label="Sort games">
-                {Object.entries(GAME_ORDERS).map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
-              </select>
-            </label>
+              <label className="team-grid__filter">
+                <span>Sort by</span>
+                <select value={order} onChange={(event) => setOrder(event.target.value)} aria-label="Sort games">
+                  {Object.entries(GAME_ORDERS).map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="team-grid__clubs">
+              <div className="team-grid__club-heading">
+                <strong>Filter by team</strong>
+                <button type="button" className="team-grid__all" disabled={!teamFilter}
+                  onClick={() => setTeamFilter('')}>All teams</button>
+              </div>
+              {filtersOpen && <TeamPicker legend="Filter by team" team={teamFilter} onChange={setTeamFilter} />}
+              <div className="team-grid__club-footer">
+                <span aria-live="polite">{filteredGames.length} {filteredGames.length === 1 ? 'game' : 'games'}</span>
+                <button type="button" className="team-grid__btn" onClick={closeFilters}>Done</button>
+              </div>
+            </div>
           </div>
         </div>
         {(hasActiveFilters || sortLabel) && (
           <div className="team-grid__active">
-            <span>{[searchQuery.trim(), ...activeFilters, sortLabel].filter(Boolean).join(' · ')}</span>
+            <span>{[...activeFilters, sortLabel].filter(Boolean).join(' · ')}</span>
             <button type="button" className="team-grid__btn team-grid__btn--ghost" onClick={clearFilters}>
               Clear filters
             </button>
@@ -392,8 +383,7 @@ export default function TeamGrid({
               onStar={stars.canStar(key) ? () => {
                 // Keep a usable focus target when removing a card from a filtered view.
                 if (stars.toggle(key) && starredOnly) {
-                  if (finder.current?.getClientRects().length && !filtersOpen) finder.current.focus();
-                  else starFilter.current?.focus();
+                  starFilter.current?.focus();
                 }
               } : undefined}
               now={now}
