@@ -11,10 +11,10 @@ export function TeamLogo({ code, badge = false }) {
     referrerPolicy="no-referrer" draggable="false" onError={() => setAttempt(n => n + 1)} />;
 }
 
-export default function TeamPicker({ team, onChange, disabled = false }) {
+export default function TeamPicker({ team, onChange, disabled = false, legend = "Favorite team" }) {
   const group = useId();
   return <fieldset className="team-picker" disabled={disabled}>
-    <legend>Favorite team</legend>
+    <legend>{legend}</legend>
     <div className="team-grid-picks">
       {teams.map(code => {
         const { name } = teamInfo(code);

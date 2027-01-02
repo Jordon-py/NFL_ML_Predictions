@@ -1,5 +1,5 @@
 /* Each label stays put while the logo lifts. Native radios handle arrow keys. */
-.profile-form .team-picker { container: teams / inline-size; width: 100%; }
+.team-picker { container: teams / inline-size; width: 100%; min-width: 0; border: 0; margin: 0; padding: 0; }
 .team-picker legend { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .team-grid-picks { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .38rem; }
 .team-grid-picks label { position: relative; cursor: pointer; }
