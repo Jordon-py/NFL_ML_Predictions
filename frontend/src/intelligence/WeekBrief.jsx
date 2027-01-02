@@ -90,11 +90,11 @@ export default function WeekBrief({ season, week, schedule, onPreview, concealed
 
   if (!hasGames || concealed) return null;
   const highlights = weeklyBrief(games, data.previous);
-  if (!highlights.length) return <div className="intel-glass intel-message" role="status">
+  if (!highlights.length) return <div className="dashboard__brief intel-message" role="status">
     {data.pending ? 'Reading weekly forecasts…' : <>Weekly brief unavailable.
       <button type="button" onClick={reload}>Retry brief</button></>}
   </div>;
-  return <>
+  return <div className="dashboard__brief">
     <BriefStrip count={games.length} missing={upcoming.length - games.length} highlights={highlights}
       onGame={id => {
         const row = games.find(g => g.game_id === id);
@@ -107,5 +107,5 @@ export default function WeekBrief({ season, week, schedule, onPreview, concealed
       <button type="button" aria-label="Refresh weekly brief" onClick={reload}><Prism kind="reload" /></button>
     </BriefStrip>
     {coach && <CoachTake games={games} season={season} week={week} />}
-  </>;
+  </div>;
 }
