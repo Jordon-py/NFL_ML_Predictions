@@ -3,7 +3,6 @@ import styles from './Card.module.css';
 import ForecastActions from './ForecastActions.jsx';
 import Star from './Star.jsx';
 import GameWeather from './GameWeather.jsx';
-import MatchupHighlights from './MatchupHighlights.jsx';
 
 import { kickoffTime, showScore, teamName } from '../../utils/matchupDisplay.js';
 
@@ -420,7 +419,6 @@ export default function Card({
           {score && `${score.label}. ${awayTeam} ${game.away_score}, ${homeTeam} ${game.home_score}.`}
         </span>
         <GameWeather game={game} conditions={conditions} started={kickoffHasPassed} loading={weatherLoading} />
-        <MatchupHighlights matchup={matchup} final={score?.state === 'final'} />
         <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast} showingScore={!!score} concealed={concealed}
           onPreview={onPreview}
           loading={loading} error={error} kickoffHasPassed={kickoffHasPassed} onClick={onClick} onReset={onReset} />

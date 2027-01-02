@@ -31,7 +31,7 @@
 
 :root[data-fan-mode="dark"] {
   color-scheme: dark;
-  --field: #07080b;
+  --field: #030304;
   --ink: #f7f8fc;
   --mist: #c1c7d1;
   --accent: var(--fan-bright);
@@ -40,22 +40,23 @@
   --success: #7defc1;
   --danger: #ffafa8;
   --model: #a6cfff;
-  --rule: #eff5ff26;
-  --outline: #edf1fa40;
-  --light-edge: #ffffff5c;
-  --rim: #ffffff21;
-  --film: #0a0c14a6;
-  --caustic: #ffffff4a;
-  --haze: #ffffff16;
-  --facet: #ffffff0d;
-  --ambient: 31%;
-  --sheet: #0c0d14bd;
-  --solid: #131419;
-  --control: #ffffff10;
-  --shade: #0009;
-  --reflection: #ffffff21;
-  --pool: 32%;
-  --beam: 38%;
+  --rule: #f2f5ff29;
+  --outline: #f5f8ff3d;
+  --light-edge: #ffffff45;
+  --rim: #ffffff17;
+  --film: #02020480;
+  --caustic: #ffffff50;
+  --haze: #ffffff12;
+  --facet: #ffffff09;
+  --ambient: 12%;
+  --corner-tint: 4%;
+  --sheet: #050506c7;
+  --solid: #101012;
+  --control: #ffffff0d;
+  --shade: #000c;
+  --reflection: #ffffff17;
+  --pool: 16%;
+  --beam: 20%;
 }
 
 :root[data-fan-mode] {
@@ -94,6 +95,21 @@
   --optic: blur(21px) saturate(1.42);
 }
 
+/* Keep the center clear. Light pools at the lip of the black glass. */
+:root[data-fan-mode="dark"] {
+  --glaze: radial-gradient(ellipse 72% 38% at 23% -16%, #fff2, transparent),
+    linear-gradient(145deg, #ffffff0b, transparent 31% 74%, #ffffff06);
+  --pane: radial-gradient(ellipse 62% 12px at 72% 101%, #ffffff14, transparent),
+    radial-gradient(ellipse 56% 55% at 105% 104%, #cbd6ec0d, transparent),
+    linear-gradient(128deg, #ffffff08, transparent 19% 63%, #ffffff05 72%, transparent 81%),
+    var(--glaze), var(--film);
+  --glass-border: #ffffff20;
+  --depth: inset 0 1px 0 #ffffff29, inset 0 -1px 0 #ffffff0e,
+    inset 0 0 0 2px #0003, 0 12px 32px -16px var(--shade);
+  --frost: blur(10px) saturate(.92);
+  --optic: blur(18px) saturate(1.05);
+}
+
 /* The reflection is fixed in space as glass surfaces pass over it. */
 [data-fan-mode] body { background: var(--field); color: var(--ink); }
 [data-fan-mode] .app-container { isolation: isolate; min-height: 100svh; }
@@ -110,6 +126,18 @@
     radial-gradient(ellipse 60% 70% at 91% 0, color-mix(in srgb, var(--fan-trim) var(--pool), transparent), transparent 83%),
     radial-gradient(ellipse 65% 45% at 98% 100%, color-mix(in srgb, var(--fan-base) var(--beam), transparent), transparent),
     radial-gradient(ellipse 58% 38% at 40% 100%, color-mix(in srgb, var(--fan-glow) 12%, transparent), transparent);
+}
+/* Two soft folds of smoke behind the panes, with a fine reflected edge.
+   The existing fixed layer provides the movement as the page scrolls. */
+[data-fan-mode="dark"] .app-container::before {
+  background:
+    radial-gradient(ellipse 115% 80% at -15% -22%, transparent 65%, #e3edff0b 82%,
+      #06060987 94%, #ecf3ff38 94.5%, #bac5da14 96%, transparent 103%),
+    radial-gradient(ellipse 94% 90% at 111% 123%, transparent 68%, #dfe8ff15 84%,
+      #08080b99 95%, #edf5ff42 95.4%, #a1a8b719 97%, transparent 108%),
+    radial-gradient(ellipse 74% 45% at 6% 32%, var(--wash), transparent 80%),
+    radial-gradient(ellipse 56% 64% at 100% 66%, var(--tide), transparent 84%),
+    linear-gradient(143deg, #141518, var(--field) 38% 64%, #151619);
 }
 [data-fan-mode] ::selection { background: var(--accent); color: var(--on-accent); }
 [data-fan-mode] .navBar, [data-fan-mode] .navBar__links {
@@ -191,6 +219,10 @@
   -webkit-backdrop-filter: var(--optic); backdrop-filter: var(--optic);
   border-color: var(--glass-border); box-shadow: var(--depth); border-radius: 23px;
 }
+[data-fan-mode="dark"] .dashboard__hero {
+  background: radial-gradient(ellipse 32% 62% at 50% 0, var(--wash), transparent), var(--pane);
+}
+[data-fan-mode="dark"] .team-light__ribbon { opacity: .78; }
 /* Only the curved rim catches the brightest highlights. Keep them off text. */
 @supports (mask-composite: exclude) {
   [data-fan-mode] :is(.dashboard__hero,.game-card)::after {
@@ -202,6 +234,10 @@
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
   }
+}
+[data-fan-mode="dark"] :is(.dashboard__hero,.game-card)::after {
+  padding: 1px;
+  opacity: .46;
 }
 .team-light {
   position: absolute; z-index: -1; inset: 0; height: min(100%, 10rem); overflow: hidden;
@@ -377,7 +413,7 @@
 }
 [data-fan-mode] :is(.profile-account .profile-panel,section.history-chart,.history-card,.game-card) {
   background:
-    radial-gradient(ellipse 64% 25% at 2% 0, color-mix(in srgb, var(--fan-glow) 9%, transparent), transparent),
+    radial-gradient(ellipse 64% 25% at 2% 0, color-mix(in srgb, var(--fan-glow) var(--corner-tint, 9%), transparent), transparent),
     var(--pane);
 }
 [data-fan-mode] .game-card:hover, [data-fan-mode] .game-card:focus-within {

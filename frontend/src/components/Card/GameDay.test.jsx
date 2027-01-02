@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { afterEach, expect, it, vi } from 'vitest';
 import Card from './Card.jsx';
 import TeamGrid from './TeamGrid.jsx';
-import { getGameDay } from '../../api/client.js';
+import { getGameDay, getMatchupHighlights } from '../../api/client.js';
 import { refreshAfter, useGameDay } from '../../hooks/useGameDay.js';
 
-vi.mock('../../api/client.js', () => ({ getGameDay: vi.fn(), getPremiumExplanation: vi.fn(), getMatchupHighlights: vi.fn(async match => ({ ...match, videos: [] })) }));
+vi.mock('../../api/client.js', () => ({ getGameDay: vi.fn(), getPremiumExplanation: vi.fn(), getMatchupHighlights: vi.fn() }));
 const fixture = {
   home_team: 'PHI', away_team: 'HOU', season: 2026, week: 16,
   kickoff: '2026-12-25T01:15:00Z', venue: 'Lincoln Financial Field', roof: 'outdoor',
@@ -44,6 +44,8 @@ it('keeps weather, live scores and the original prediction distinct', () => {
   expect(screen.getByText('Halftime')).toBeTruthy();
   rerender(<Card {...props} gameUpdate={{ ...live, state: 'final', period: 5 }} />);
   expect(screen.getByText('Final / OT')).toBeTruthy();
+  expect(screen.queryByLabelText('Official game highlights')).toBeNull();
+  expect(getMatchupHighlights).not.toHaveBeenCalled();
   expect(screen.getByRole('table', { name: 'Final score' })).toBeTruthy();
   expect(screen.getByText('HOU 22 · PHI 16')).toBeTruthy();
 });
