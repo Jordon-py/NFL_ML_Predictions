@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { getWeekForecasts, getWeeklyTake, predictGame } from '../api/client.js';
+import { getPremiumExplanation, getWeekForecasts, getWeeklyTake, predictGame } from '../api/client.js';
 import { savedForecast } from '../utils/localProfiles.js';
 import { getDashboardDestination } from '../utils/slateLinks.js';
 import { analyze, compareForecasts, evidence, gamePreview, weeklyBrief } from './insights.js';
@@ -28,7 +28,7 @@ const prediction = { ...matchup, home_score: 20, away_score: 24, home_win_probab
 const game = gamePreview(matchup, [row]);
 const click = name => fireEvent.click(screen.getByRole('button', { name }));
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 it('joins the correct fixture and its team aliases without trusting the row order', () => {
   expect(gamePreview(matchup, [{ ...row, game_id: 'wrong' }])).toBeNull();
@@ -161,4 +161,36 @@ it('recognizes a saved comparison without requiring new evidence', async () => {
   render(<IntelligencePreview matchup={matchup} earlier={savedForecast(prediction)} onClose={vi.fn()} />);
   await screen.findByText(/match your earlier forecast/);
   expect(screen.queryByText(/Changed since/)).toBeNull();
+});
+
+it('offers a private, user-initiated prompt when the provider has no usage left', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  getPremiumExplanation.mockResolvedValueOnce({ used_llm: false, error_code: 'usage_required' });
+  predictGame.mockResolvedValueOnce(prediction);
+  render(<IntelligencePreview matchup={{ ...matchup, userId:'private', pick_home:99 }} onClose={vi.fn()} />);
+  await screen.findByText('Load commentary');
+  click('Load commentary');
+  await screen.findByText('Copy ChatGPT prompt');
+  expect(writeText).not.toHaveBeenCalled();
+  expect(screen.queryByText('Retry commentary')).toBeNull();
+  click('Copy ChatGPT prompt');
+  await screen.findByText(/Copied\. Paste/);
+  const [prompt] = writeText.mock.calls[0];
+  expect(prompt).toMatch(/NFL Predict Intelligence.*2026 Week 17.*LV at ARI/);
+  expect(prompt).not.toMatch(/private|99|userId|pick_home/);
+});
+
+it('allows manual copy for an unavailable weekly coach when clipboard access is blocked', async () => {
+  vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(Error('denied')) } });
+  getWeekForecasts.mockResolvedValue({ slate, favorites: [row] });
+  getWeeklyTake.mockResolvedValue({ used_llm: false, error_code:'usage_required' });
+  render(<WeekBrief {...slate} schedule={[matchup]} />);
+  await screen.findByText('Weekly brief');
+  click('AI take');
+  await screen.findByText('Copy ChatGPT prompt');
+  click('Copy ChatGPT prompt');
+  const field = await screen.findByLabelText('Prompt for ChatGPT');
+  expect(field.value).toMatch(/2026 Week 17.*upcoming games/);
+  expect(field.readOnly).toBe(true);
 });

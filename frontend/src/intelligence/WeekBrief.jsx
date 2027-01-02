@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getWeekForecasts, getWeeklyTake } from '../api/client.js';
 import { normalizeMatchup } from '../utils/gameUtils.js';
 import { BriefStrip, Prism } from './MatchupInsights.jsx';
+import CoachPrompt from './CoachPrompt.jsx';
 import { gamePreview, weeklyBrief } from './insights.js';
 import './preview.css';
 
@@ -11,6 +12,10 @@ function CoachTake({ season, week, games }) {
     let current = true;
     getWeeklyTake(season, week).then(answer => {
       const { slate, favorites, reply, used_llm } = answer;
+      if (!used_llm && answer.error_code === 'usage_required') {
+        if (current) setTake({ error: true, quota: true });
+        return;
+      }
       // An older API may include completed games. Reject different or revised slates.
       const complete = Array.isArray(favorites) && favorites.length === games.length &&
         games.every(g => {
@@ -27,10 +32,12 @@ function CoachTake({ season, week, games }) {
     });
     return () => { current = false; };
   }, [season, week, games]);
-  return <div className="intel-coach" role="status">
-    {take.pending ? 'Reading the upcoming games…' : take.error
-      ? 'No AI take is available for these exact forecasts. Refresh the brief to try again.'
-      : <><b>AI Coach</b> {take.text}</>}
+  return <div className="intel-coach">
+    <div role="status">{take.pending ? 'Reading the upcoming games…' : take.error
+      ? take.quota ? 'AI commentary is unavailable. You can still explore the weekly brief.'
+        : 'No AI take is available for these exact forecasts. Refresh the brief to try again.'
+      : <><b>AI Coach</b> {take.text}</>}</div>
+    {take.error && <CoachPrompt season={season} week={week} />}
   </div>;
 }
 
@@ -48,10 +55,14 @@ export default function WeekBrief({ season, week, schedule, onPreview, concealed
 
   useEffect(() => {
     if (!next) return;
+    const start = Date.parse(next);
     const update = () => {
-      if (Date.now() >= Date.parse(next)) { showCoach(false); setNow(Date.now()); }
+      if (Date.now() >= start) { showCoach(false); setNow(Date.now()); }
     };
-    const timer = setTimeout(() => { update(); setNow(Date.now()); }, Math.min(Math.max(0, Date.parse(next) - Date.now()), 2147483647));
+    const timer = setTimeout(() => {
+      if (Date.now() >= start) update();
+      else setNow(Date.now()); // Reschedule kickoffs beyond the browser timer limit.
+    }, Math.min(Math.max(0, start - Date.now()), 2147483647));
     document.addEventListener('visibilitychange', update);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
   }, [next, now]);
