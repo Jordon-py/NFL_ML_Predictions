@@ -14,7 +14,9 @@ export function parseSlateLink(search) {
 export function getDashboardDestination(from) {
   if (typeof from !== "string" || !/^\/app\?[^#]*$/.test(from)) return "/app";
   const slate = parseSlateLink(from.slice(from.indexOf("?")));
-  return slatePath(slate?.season, slate?.week);
+  const team = new URLSearchParams(from.slice(from.indexOf("?"))).get("team");
+  const path = slatePath(slate?.season, slate?.week);
+  return slate && /^[A-Z]{2,3}$/.test(team ?? "") ? path + "&team=" + team : path;
 }
 
 export function slatePath(season, week) {

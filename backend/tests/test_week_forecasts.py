@@ -67,3 +67,46 @@ def test_reports_partial_coverage_and_propagates_service_failure(monkeypatch):
     assert len(data["favorites"]) == 1
     failure = 503
     assert client.get(url).status_code == 503
+
+
+def test_slate_exports_measured_effects_only():
+    adjustments = {"w1_total_adjustment": 0.4, "w2_applied": True,
+                   "w2_home_adjustment": 0.0, "w2_away_adjustment": -0.5,
+                   "total_interval_80": [28, 60]}
+    row = svc._summarize_prediction_for_slate({
+        **game, "away_score": 23.145, "home_score": 21.32,
+        "explanation_fields": {"matchup": {**adjustments, "artifact_sha256": "private"},
+                               "dataset_path": "private"},
+    })
+    assert row["adjustments"] == adjustments
+    assert row["away_score"] == 23.145 and "private" not in str(row)
+
+
+def test_upcoming_coach_omits_started_and_undated_games(monkeypatch):
+    import asyncio
+
+    schedule = [{**game, "away_team": team, "kickoff": kickoff}
+                for team, kickoff in [("KC", "2099-01-01T13:00:00Z"),
+                                      ("DAL", "2001-01-01T13:00:00Z"), ("SF", None),
+                                      ("NYJ", "2099-01-01T17:00:00Z")]]
+
+    async def read_week(*args):
+        return {"slate": {"season": 2026, "week": 16}, "favorites": [
+            dict(matchup=f"{g['away_team']} @ BUF", favorite_win_probability=0.6 if g["away_team"] == "KC" else 0.55,
+                 projected_margin=3 if g["away_team"] == "KC" else 4, predicted_winner="BUF", projected_score="21 - 24")
+            for g in schedule]}
+
+    async def answer(question, facts, slate, *, favorites):
+        assert slate["upcoming_only"] and facts["scheduled"] == slate["game_count"] == 2
+        assert facts["closest_win_odds"] == "NYJ @ BUF" and facts["strongest_favorite"] == "BUF"
+        assert [g["matchup"] for g in facts["forecasts"]] == ["NYJ @ BUF", "KC @ BUF"]
+        return favorites
+
+    monkeypatch.setattr(svc, "_load_team_metadata_map", lambda: {})
+    monkeypatch.setattr(svc, "_scheduled_games", lambda *args: schedule)
+    monkeypatch.setattr(svc, "get_week_forecasts", read_week)
+    monkeypatch.setattr(svc, "_coach_answer", answer)
+    request = svc.PremiumChatRequest(message="Summarize upcoming games with the closest odds", season=2026,
+                                     week=16, upcoming_only=True)
+    result = asyncio.run(svc.chat_with_premium_ai(request, None))
+    assert [g["matchup"] for g in result] == ["NYJ @ BUF", "KC @ BUF"]

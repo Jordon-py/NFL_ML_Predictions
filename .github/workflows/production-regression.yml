@@ -12,7 +12,7 @@ concurrency:
 jobs:
   smoke:
     if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Supported by the Playwright version in the frontend lockfile.
     timeout-minutes: 12
     defaults:
       run:

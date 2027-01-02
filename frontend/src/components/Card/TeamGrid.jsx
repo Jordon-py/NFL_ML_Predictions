@@ -95,6 +95,7 @@ export default function TeamGrid({
   loading = {},
   errors = {},
   onPredict,
+  onPreview,
   onReset,
   onPredictAll,
   isBulkLoading = false,
@@ -405,6 +406,7 @@ export default function TeamGrid({
               loading={isGameLoading}
               error={errorMessage}
               onClick={typeof onPredict === 'function' ? () => onPredict(matchup) : undefined}
+              onPreview={onPreview}
               onReset={typeof onReset === 'function' ? () => onReset(matchup) : undefined}
             />
           );

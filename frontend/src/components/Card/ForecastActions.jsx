@@ -1,6 +1,8 @@
 import React from 'react';
 import { showScore } from '../../utils/matchupDisplay.js';
 import ForecastNotes from './ForecastNotes.jsx';
+import { MatchupInsights, Prism } from '../../intelligence/MatchupInsights.jsx';
+import { evidence } from '../../intelligence/insights.js';
 import styles from './Card.module.css';
 
 // Keep the score margin consistent with the displayed points. Win probabilities
@@ -20,7 +22,7 @@ function ScoreSummary({ awayTeam, homeTeam, awayScore, homeScore }) {
 }
 
 // One focusable control survives request, retry and result. Bulk actions never take focus.
-export default function ForecastActions({ matchup, prediction, forecast, showingScore, concealed, loading, error, kickoffHasPassed, onClick, onReset }) {
+export default function ForecastActions({ matchup, prediction, forecast, showingScore, concealed, loading, error, kickoffHasPassed, onClick, onReset, onPreview }) {
   const [expanded, setExpanded] = React.useState(false);
   const [requested, setRequested] = React.useState(false);
   const panelId = React.useId();
@@ -28,6 +30,7 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
   const ready = forecast.hasPrediction && !error && !concealed;
   const open = ready && expanded;
   const hasBothScores = Number.isFinite(forecast.awayScore) && Number.isFinite(forecast.homeScore);
+  const canPreview = onPreview && !kickoffHasPassed && !concealed && !loading && Date.parse(matchup.kickoff) > Date.now();
 
   // Opening the dialog moved focus off this button. Announce the result on return.
   React.useEffect(() => {
@@ -111,6 +114,9 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
             </>
           )}
         </button>
+        {!ready && canPreview && <button type="button" className={styles.peek} onClick={() => onPreview(matchup)}
+          aria-label={'Preview ' + matchup.away_team + ' at ' + matchup.home_team + ' without saving'}
+          title="Preview without saving"><Prism /></button>}
       </div>
       {ready && (
         <div id={panelId} hidden={!open} className={styles.details}>
@@ -118,8 +124,17 @@ export default function ForecastActions({ matchup, prediction, forecast, showing
             <ScoreSummary awayTeam={matchup.away_team} homeTeam={matchup.home_team}
               awayScore={forecast.awayScore} homeScore={forecast.homeScore} />
           )}
+          {open && hasBothScores && <MatchupInsights game={{
+            ...evidence(prediction), away: matchup.away_team, home: matchup.home_team,
+            away_score: forecast.awayScore, home_score: forecast.homeScore,
+            home_win_probability: prediction.home_win_probability, as_of: prediction.generated_at ?? prediction.ts,
+          }} />}
           <ForecastNotes key={prediction.ts ?? prediction.timestamp ?? prediction.game_id}
             matchup={matchup} prediction={prediction} />
+          {open && canPreview && !prediction.saveError && prediction.kind !== 'replay' &&
+            <button className={styles.textButton} type="button" onClick={() => onPreview(matchup)}>
+              Compare with current forecast
+            </button>}
           {typeof onReset === 'function' && (
             <button type="button" className={styles.textButton} disabled={loading}
               onClick={() => { collapse(); onReset(matchup); }}>

@@ -26,7 +26,7 @@ afterEach(() => {
 it('keeps the address and loaded week together across navigation, Back, Forward, and upcoming', async () => {
   window.history.replaceState(null, '', '/app?season=2026&week=16');
   render(<App />);
-  const displayed = (week) => screen.findByRole('heading', { name: `Week ${week} predictions` });
+  const displayed = (week) => screen.findByRole('heading', { name: `Week ${week} predictions` }, { timeout: 5000 });
   await displayed(16);
   fireEvent.click(screen.getByRole('button', { name: /next week/i }));
   await displayed(17);

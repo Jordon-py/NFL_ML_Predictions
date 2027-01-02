@@ -1646,6 +1646,7 @@ class PremiumChatRequest(BaseModel):
     season: Optional[int] = Field(None, ge=1990, le=2100)
     week: Optional[int] = Field(None, ge=1, le=22)
     follow_up_team: Optional[str] = Field(None, pattern=r"^[A-Z]{2,3}$")
+    upcoming_only: bool = False
 
 
 class PredictionResponse(BaseModel):
@@ -2859,6 +2860,14 @@ def _attach_prediction_access_fields(
     return prediction
 
 
+def _public_adjustments(prediction: Dict[str, Any]) -> Dict[str, Any]:
+    """Only recorded effects may be attributed to the score. Never export the raw contract."""
+    matchup = (prediction.get("explanation_fields") or {}).get("matchup") or {}
+    keys = ("total_interval_80", "w1_total_adjustment", "w2_applied",
+            "w2_away_adjustment", "w2_home_adjustment")
+    return {key: matchup[key] for key in keys if key in matchup}
+
+
 def _summarize_prediction_for_slate(prediction: Dict[str, Any]) -> Dict[str, Any]:
     display = _prediction_display_fields(prediction)
     return {
@@ -2866,6 +2875,9 @@ def _summarize_prediction_for_slate(prediction: Dict[str, Any]) -> Dict[str, Any
         "matchup": display["matchup_label"],
         "predicted_winner": display["predicted_winner"],
         "projected_score": display["score_display"],
+        "away_score": prediction.get("away_score"),
+        "home_score": prediction.get("home_score"),
+        "adjustments": _public_adjustments(prediction),
         "favorite_win_probability": display["favorite_win_probability"],
         "confidence_tier": display["confidence_tier"],
         "projected_margin": display["projected_margin"],
@@ -4593,9 +4605,19 @@ async def _matchup_answer(question, game, request):
     prediction = {k: raw[k] for k in fields if k in raw}
     prediction["predicted_winner"] = _prediction_display_fields(raw)["predicted_winner"]
     facts = forecast_facts(raw)
+    adjustments = _public_adjustments(raw)
+    if adjustments:
+        facts["score_adjustments"] = adjustments
+        facts["interpretation"] = (
+            "W1 changes the total for rest and season timing, split equally. "
+            "W2 changes each team's score for availability only when applied. "
+            "Never infer an injury, weather effect or player status. Recent form is context."
+        )
+        prediction["explanation_fields"] = {"matchup": adjustments}
     form = previous_form(game.season, game.week, game.home_team, game.away_team)
     if form:
         facts["recent_form"] = form
+        prediction["expert_context"] = {"recent_form": form}
     slate = _slate_payload(season=game.season, week=game.week, game_count=1)
     return await _coach_answer(question, facts, slate, prediction=prediction)
 
@@ -4658,15 +4680,36 @@ async def chat_with_premium_ai(payload: PremiumChatRequest, request: Request) ->
     # The same read-only, ML-only path used by the dashboard shortcuts. One chat for the week.
     forecasts = await get_week_forecasts(request, season, week)
     favorites = forecasts["favorites"]
+    count = len(games)
+    if payload.upcoming_only:
+        now = pd.Timestamp.now(tz="UTC")
+        upcoming = {
+            f"{_schedule_team_code(row, 'away')} @ {_schedule_team_code(row, 'home')}"
+            for row in games
+            if row.get("kickoff") and pd.to_datetime(row["kickoff"], utc=True, errors="coerce") > now
+        }
+        favorites = [g for g in favorites if g["matchup"] in upcoming]
+        count = len(upcoming)
     closest = "closest" in question.lower()
-    favorites.sort(key=lambda g: g["projected_margin"] if closest else -g["favorite_win_probability"])
+    if payload.upcoming_only and closest:
+        # The brief ranks competitive odds, which can diverge from the score margin.
+        favorites.sort(key=lambda g: g["favorite_win_probability"])
+    else:
+        favorites.sort(key=lambda g: g["projected_margin"] if closest else -g["favorite_win_probability"])
     if not favorites:
         return _schedule_reply(slate, "There are no forecasts for these games yet.")
-    facts = {"season": season, "week": week, "scheduled": len(games), "forecasts": [
+    facts = {"season": season, "week": week, "scheduled": count, "forecasts": [
         {"matchup": g["matchup"], "projected_score": g["projected_score"],
          "favorite": g["predicted_winner"], "win_percent": round(100*g["favorite_win_probability"], 1),
          "margin": round(g["projected_margin"], 1)} for g in favorites[:20]]}
-    return await _coach_answer(question, facts, forecasts["slate"], favorites=favorites)
+    scoped_slate = forecasts["slate"]
+    if payload.upcoming_only:
+        scoped_slate = {**scoped_slate, "upcoming_only": True, "game_count": count}
+        closest_game = min(favorites, key=lambda g: g["favorite_win_probability"])
+        top = max(favorites, key=lambda g: g["favorite_win_probability"])
+        facts["closest_win_odds"] = closest_game["matchup"]
+        facts["strongest_favorite"] = top["predicted_winner"] if top["favorite_win_probability"] > .5 else None
+    return await _coach_answer(question, facts, scoped_slate, favorites=favorites)
 
 
 # -------------------------------------------------------------------
