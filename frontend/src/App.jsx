@@ -105,6 +105,7 @@ function PredictionAppRoutes({ authSession, onSignOut }) {
             refreshHistory={refreshHistory}
             seasonContext={seasonContext}
             linkedSlate={linkedSlate}
+            linkedTeam={linkedSlate && new URLSearchParams(location.search).get('team')}
           />
         )}
       />

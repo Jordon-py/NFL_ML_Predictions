@@ -1084,6 +1084,19 @@ export function getWeekForecasts(season, week) {
   return fetchJson(`/schedule/forecasts?${params}`, { retryAttempts: 0, timeoutMs: 25000 });
 }
 
+// The coach receives public schedule data only. A preview never saves a pick.
+export function getWeeklyTake(season, week) {
+  return fetchJson("/premium/chat", {
+    method: "POST",
+    retryAttempts: 0,
+    timeoutMs: PREMIUM_REQUEST_TIMEOUT_MS,
+    body: JSON.stringify({
+      season, week, upcoming_only: true,
+      message: "In two short sentences, compare upcoming games by win probability. Highlight the closest odds and strongest favorite. Use only the supplied forecasts. Avoid injury claims and do not quote any numbers.",
+    }),
+  });
+}
+
 export async function premiumChat(message, season = null, week = null, userId = null, followUpTeam = null) {
   const body = {
     message,

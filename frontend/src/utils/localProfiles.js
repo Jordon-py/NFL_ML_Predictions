@@ -6,6 +6,7 @@ import { kickoffTime } from './matchupDisplay';
 import { buildMatchupKey } from './gameUtils';
 import { MAX_HISTORY_ENTRIES, PREDICTION_HISTORY_KEY } from './predictionContextUtils';
 import { MAX_WEEK, slatePath } from './slateLinks';
+import { evidence } from '../intelligence/insights.js';
 
 export const PROFILE_PREFIX = 'nfl_predict_profile_v2:';
 export const ACTIVE_PROFILE = 'nfl_predict_tab_v2';
@@ -38,6 +39,9 @@ export function savedForecast(entry) {
     if (Number.isFinite(entry[key])) saved[key] = entry[key];
   }
   if (['pregame', 'replay'].includes(entry.kind)) saved.kind = entry.kind;
+  if (entry.explanation_fields || entry.insight || entry.expert_context?.recent_form) {
+    saved.insight = evidence(entry);
+  }
   const start = kickoffTime(entry.kickoff);
   if (start != null) saved.kickoff = new Date(start).toISOString();
   if (hasPick(entry)) {

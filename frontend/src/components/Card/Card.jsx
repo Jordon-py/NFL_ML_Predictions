@@ -321,6 +321,7 @@ export default function Card({
   scoreUnavailable,
   now = Date.now(),
   onClick,
+  onPreview,
   onReset,
 }) {
   if (!matchup) return null;
@@ -421,6 +422,7 @@ export default function Card({
         <GameWeather game={game} conditions={conditions} started={kickoffHasPassed} loading={weatherLoading} />
         <MatchupHighlights matchup={matchup} final={score?.state === 'final'} />
         <ForecastActions matchup={matchup} prediction={prediction} forecast={forecast} showingScore={!!score} concealed={concealed}
+          onPreview={onPreview}
           loading={loading} error={error} kickoffHasPassed={kickoffHasPassed} onClick={onClick} onReset={onReset} />
       </div>
 

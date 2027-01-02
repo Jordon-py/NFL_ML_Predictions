@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import IntelligenceLink from "../IntelligenceLink.jsx";
 import TeamGrid from "../Card/TeamGrid.jsx";
 import TeamLight from './TeamLight';
 import { isTeam } from '../../utils/teams';
 import NavBar from "../NavBar/NavBar.jsx";
 import { predictGame } from "../../api/client.js";
-import { buildMatchupKey, buildPredictPayload, getGameWeek } from "../../utils/gameUtils.js";
+import { buildMatchupKey, buildPredictPayload, getGameWeek, normalizeTeamCode, normalizeMatchup } from "../../utils/gameUtils.js";
 import { MAX_WEEK, makeSlateLink } from "../../utils/slateLinks.js";
 import "./Dashboard.css";
 import { useScorePrompt } from "../ScorePick";
 import WeekCoach from "./WeekCoach.jsx";
 import WeekCarousel from './WeekCarousel.jsx';
+
+const WeekBrief = lazy(() => import('../../intelligence/WeekBrief.jsx'));
+const IntelligencePreview = lazy(() => import('../../intelligence/IntelligencePreview.jsx'));
 
 function formatKickoff(value) {
   if (!value) return "TBD";
@@ -51,6 +54,7 @@ export default function Dashboard({
   scheduleError = null,
   loadScheduleForWeek,
   linkedSlate = null,
+  linkedTeam = null,
   setPrediction,
   setLoading,
   setError,
@@ -155,6 +159,20 @@ export default function Dashboard({
   };
 
   const [offerPick, pickPrompt, concealed] = useScorePrompt(authSession?.savePick);
+  const [selection, setSelection] = useState(null);
+  const previewKey = selection?.key;
+  useEffect(() => {
+    setSelection(null);
+    if (!linkedTeam || scheduleLoading || !linkedSlate || linkedSlate.season !== loadedSeason
+        || linkedSlate.week !== Number(weekValue)) return;
+    const team = normalizeTeamCode(linkedTeam);
+    const game = safeGames.map(normalizeMatchup).find(row =>
+      [row.away_team, row.home_team].includes(team) && Date.parse(row.kickoff) > Date.now());
+    if (game) setSelection({ key: buildMatchupKey(game) });
+  }, [linkedTeam, linkedSlate?.season, linkedSlate?.week, loadedSeason, weekValue, scheduleLoading]);
+  const preview = previewKey && !scheduleLoading && !scheduleError && !concealed.size
+    && safeGames.find(row => buildMatchupKey(row) === previewKey);
+  const openPreview = (game, weekly) => setSelection({ key: buildMatchupKey(game), weekly });
   const slateRevision = useRef(0);
   useEffect(() => {
     slateRevision.current++;
@@ -273,7 +291,7 @@ export default function Dashboard({
           <div className="dashboard__titleWrap">
             <div className="dashboard__seasonRow">
               <p className="dashboard__kicker">{!scheduleLoading && loadedSeason > 0 ? `${loadedSeason} season` : "NFL Predict"}</p>
-              <IntelligenceLink compact />
+              <IntelligenceLink compact season={safeGames.length ? loadedSeason : null} week={weekValue} />
             </div>
             <h1 className="dashboard__title" aria-label={scheduleLoading ? "Loading schedule…" : `${weekLabel} predictions`}>
               <button type="button" className="dashboard__picker" aria-label="Jump to week" title="Jump to week"
@@ -393,6 +411,12 @@ export default function Dashboard({
           </div>
         </section>
 
+        {!scheduleLoading && !scheduleError && safeGames[0]?.away_team && (
+          <Suspense fallback={null}>
+            <WeekBrief key={loadedSeason + '-' + weekValue} concealed={concealed.size > 0}
+              season={loadedSeason} week={Number(weekValue)} schedule={safeGames} onPreview={openPreview} />
+          </Suspense>
+        )}
         {!scheduleLoading && !scheduleError && safeGames[0]?.away_team &&
           <WeekCarousel schedule={safeGames} />}
 
@@ -432,6 +456,7 @@ export default function Dashboard({
             loading={safeLoading}
             errors={safeErrors}
             onPredict={onPredict}
+            onPreview={openPreview}
             onReset={onReset}
             onPredictAll={onPredictAll}
             isBulkLoading={isBulkLoading}
@@ -439,6 +464,10 @@ export default function Dashboard({
         )}
 
       </main>
+      {preview && <Suspense fallback={<div role="status">Opening preview…</div>}>
+        <IntelligencePreview key={previewKey} matchup={normalizeMatchup(preview)}
+          weekly={selection.weekly} earlier={safePredictions[previewKey]} onClose={() => setSelection(null)} />
+      </Suspense>}
       {pickPrompt}
     </>
   );

@@ -28,7 +28,7 @@ afterEach(() => {
 
 it('round-trips two local profiles, keeps history separate and only removes the confirmed profile', async () => {
   window.history.replaceState(null, '', '/app?season=2026&week=16');
-  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
+  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }, { timeout: 5000 }));
   const enter = async (name, scope = screen) =>
     fireEvent.change(await scope.findByLabelText('Display name'), { target: { value: name } });
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getPremiumExplanation } from '../../api/client.js';
+import { buildMatchupKey } from '../../utils/gameUtils.js';
 import styles from './Card.module.css';
 
 function readCommentary(prediction) {
@@ -11,7 +12,7 @@ function readCommentary(prediction) {
   return typeof notes === 'string' ? notes.trim() : '';
 }
 
-export default function ForecastNotes({ matchup, prediction }) {
+export default function ForecastNotes({ matchup, prediction, onRefresh }) {
   const [remoteNotes, setRemoteNotes] = useState('');
   const [status, setStatus] = useState('idle');
   const notes = readCommentary(prediction) || remoteNotes;
@@ -28,15 +29,15 @@ export default function ForecastNotes({ matchup, prediction }) {
         week: Number(matchup.week),
       });
       const reply = typeof response?.reply === 'string' ? response.reply.trim() : '';
-      if (!reply || response.used_llm === false || /^Premium AI analysis is temporarily unavailable/i.test(reply)) {
+      if (!reply || response.used_llm !== true || !response.prediction || /^Premium AI analysis is temporarily unavailable/i.test(reply)) {
         throw new Error('No generated commentary');
       }
       const current = response.prediction;
-      if (current && (current.home_team !== matchup.home_team || current.away_team !== matchup.away_team
-        || current.season !== Number(matchup.season) || current.week !== Number(matchup.week)
+      const model = prediction?.prediction_source ?? prediction?.insight?.model;
+      if ((model && current.prediction_source !== model) || buildMatchupKey(current) !== buildMatchupKey(matchup)
         || ['home_score', 'away_score', 'home_win_probability'].some(key =>
           Number.isFinite(prediction?.[key])
-          && (!Number.isFinite(current[key]) || Math.abs(prediction[key] - current[key]) > .0001)))) {
+          && (!Number.isFinite(current[key]) || Math.abs(prediction[key] - current[key]) > .0001))) {
         setStatus('changed');
         return;
       }
@@ -53,12 +54,15 @@ export default function ForecastNotes({ matchup, prediction }) {
     <div className={styles.forecastNotes}>
       <h3>AI commentary</h3>
       <p className={styles.notesHint}>Commentary is separate from the score and win chances above.</p>
-      {notes ? <p className={styles.notesText}>{notes}</p> : (
+      <div role="status" aria-live="polite">{notes && <p className={styles.notesText}>{notes}</p>}</div>
+      {!notes && (
         <>
           <button type="button" className={styles.premiumButton} onClick={requestNotes} disabled={status === 'loading'}>
             {status === 'loading' ? 'Loading commentary…' : status === 'error' ? 'Retry commentary' : 'Load commentary'}
           </button>
-          {status === 'changed' && <p role="status">The current forecast differs from this saved game. Your original scores are unchanged.</p>}
+          {status === 'changed' && (onRefresh
+            ? <p role="status">The forecast changed. <button type="button" className={styles.textButton} onClick={onRefresh}>Refresh preview</button></p>
+            : <p role="status">The current forecast differs from this saved game. Your original scores are unchanged.</p>)}
           {status === 'error' && <p role="status">Commentary is unavailable. The forecast is unchanged.</p>}
         </>
       )}

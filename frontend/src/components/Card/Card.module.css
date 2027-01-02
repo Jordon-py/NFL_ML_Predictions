@@ -384,6 +384,15 @@ div.cardInner {
   color: #e8f6ff;
 }
 .predictButton svg { color: var(--mint); }
+.actionRow .peek {
+  flex: 0 0 46px;
+  min-height: 46px;
+  color: var(--mint);
+  background: linear-gradient(140deg, var(--control, #214050), transparent);
+  border: 1px solid var(--outline, #355369);
+  box-shadow: inset 0 1px 0 var(--light-edge, #ffffff33);
+}
+.actionRow .peek:hover { background: var(--rule); }
 .predictButton:hover:enabled, .premiumButton:hover:enabled { background: #214663; }
 .predictButton:disabled { opacity: .6; cursor: not-allowed; }
 .actionRow .disclosure { margin-left: auto; flex: none; padding-inline: .35rem; }

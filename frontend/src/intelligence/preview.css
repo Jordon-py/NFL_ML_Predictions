@@ -1,0 +1,42 @@
+.intel-message, .intel-coach {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  margin: 1rem 0; padding: .65rem 1rem; color: var(--mist);
+  font-size: .94rem; line-height: 1.55;
+}
+.intel-message { min-height: 5rem; }
+.intel-message button, .intel-coach b { color: var(--mint); padding-inline: .35rem; }
+.intel-coach { display: block; color:var(--ink); border-left: 3px solid var(--mint); margin-top: -.4rem; }
+.intel-preview {
+  color: var(--ink); background: var(--solid, #0b1723);
+  width: min(30rem, calc(100% - 1.4rem)); max-height: 90dvh;
+  padding: 0; border: 0; border-radius: 22px; overflow-y:auto;
+  box-shadow: 0 24px 88px #03091266; overscroll-behavior: contain;
+}
+.intel-preview::backdrop { background: #01091299; backdrop-filter: blur(8px); }
+.intel-modal {
+  padding: .75rem clamp(.85rem, 4vw, 1.4rem) 1.1rem;
+  --left: color-mix(in srgb, var(--away-color) 26%, transparent);
+  --right: color-mix(in srgb, var(--home-color) 26%, transparent);
+  background:
+    radial-gradient(ellipse 64% 15rem at 5% 5rem,var(--left),transparent),
+    radial-gradient(ellipse 64% 15rem at 95% 5rem,var(--right),transparent),
+    var(--ig-film);
+}
+.intel-modal > .intel-heading { justify-content:space-between; }
+.intel-modal > .intel-heading button { display:grid; place-items:center; width:44px; }
+.intel-modal [role=alert] button { margin-left:.5rem; padding:.5rem; color:var(--mint); }
+.intel-modal .intel-meta a { color:var(--mint); font-weight:650; padding:.5rem 0; }
+.intel-modal .intel-meta svg { display:inline; height: .95rem; width: .95rem; vertical-align: middle; }
+.intel-modal h3 { letter-spacing: -.02em; font: 650 1rem/1.3 var(--font-sans); margin:.9rem 0 .2rem; }
+.intel-modal h3 ~ button { border-color:var(--ig-line); background:var(--ig-pane); width:100%; padding:.6rem; text-align:center; }
+.intel-score { display:grid; grid-template-columns: 1fr 1fr; margin:.5rem 0 .45rem; }
+.intel-modal > .intel-balance { margin: 0 .35rem 1.3rem; }
+.intel-score > div { display:grid; justify-items:center; gap:.38rem; }
+.intel-score > div + div { border-left: 1px solid var(--ig-line); }
+.intel-score img { width:3.5rem; height:3.5rem; object-fit:contain; filter: drop-shadow(0 5px 8px #0003); }
+.intel-score strong { font: 400 2.7rem/1.1 var(--font-score); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .intel-preview[open] { animation: intel-arrive .2s ease-out; }
+  @keyframes intel-arrive { from { opacity:0; transform:translateY(8px) scale(.985); } }
+}
