@@ -44,6 +44,9 @@
     linear-gradient(0deg, #091721 0, #06172422 32%, #04202c20),
     url('/gameday-night.webp') 18% 42% / max(60%, 36rem) auto no-repeat;
 }
+.dashboard__hero:has(.dashboard__brief) .dashboard__backdrop {
+  mask-image: linear-gradient(#000 65%, transparent);
+}
 .dashboard__backdrop::before,
 .dashboard__backdrop::after {
   content: "";
@@ -56,6 +59,7 @@
     radial-gradient(ellipse 23% 120% at 100% 50%, #13425a6e, transparent);
 }
 .dashboard__backdrop::after {
+  opacity: .48;
   left: 31%;
   top: -10%;
   height: 120%;
@@ -86,7 +90,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 1rem;
+  gap: 0 .85rem;
 }
 .dashboard__seasonRow a {
   display: inline-flex;
@@ -97,10 +101,18 @@
   font-size: .85rem;
   font-weight: 650;
   text-underline-offset: .2em;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration: none;
 }
 .dashboard__seasonRow a svg { width: 1em; height: 1em; }
-.dashboard__seasonRow a:hover { text-decoration-color: currentColor; }
+.dashboard__seasonRow a:hover { text-decoration: underline; }
+.dashboard__seasonRow .dashboard__kicker::before { display: none; }
+.dashboard__seasonRow .dashboard__kicker::after {
+  content: "";
+  width: 1px;
+  height: 1em;
+  background: currentColor;
+  opacity: .35;
+}
 .dashboard__shortStart { display: none; }
 .dashboard__weekLinks { display: flex; flex-wrap: wrap; gap: .35rem; grid-column: 1 / -1; }
 .dashboard__weekLinks .dashboard__utility { padding-inline: .5rem; }
@@ -221,12 +233,59 @@
 .dashboard__hero :focus-visible,
 .dashboard__notice :focus-visible { outline: 3px solid #9ed7fa; outline-offset: 2px; }
 
-.dashboard__weekNav {
+/* The selected week shares a scale with the season picker. */
+.dashboard__hero .dashboard__weekNav {
   display: flex;
+  position: relative;
   width: fit-content;
-  background: #0a1725bd;
-  border: 1px solid #496171;
-  border-radius: 12px;
+  color: var(--mint);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.dashboard__weekScale {
+  display: flex;
+  position: absolute;
+  inset: auto 0 0;
+  align-items: end;
+  gap: 2px;
+  pointer-events: none;
+}
+.dashboard__weekScale i {
+  flex: 1;
+  height: 3px;
+  background: var(--ink);
+  opacity: .34;
+}
+.dashboard__weekScale i[data-current=true] {
+  height: 7px;
+  background: currentColor;
+  box-shadow: 0 0 7px currentColor;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard__weekScale i { transition: height .18s ease, opacity .18s ease; }
+}
+.dashboard__brief {
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: .78rem;
+}
+.dashboard__hero:has(.dashboard__brief) { padding-bottom: .8rem; }
+.dashboard__brief .intel-coach { margin: .55rem 0 0; }
+.dashboard__brief.intel-message {
+  margin-bottom: 0;
+  padding-inline: 0;
+  border-top: 1px solid var(--rule);
+}
+.dashboard__brief.intel-message button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 .dashboard__weekNav .dashboard__btn { background: none; padding: 0; border: 0; }
 .dashboard__weekNav .dashboard__btn + .dashboard__btn { position: relative; }
@@ -260,7 +319,11 @@
   .dashboard__subtitle { flex: 1 1 8rem; line-height: 1.4; }
   .dashboard__hero { row-gap: .32rem; }
   .dashboard__weekLinks { justify-content: space-between; }
-  .dashboard__weekNav { background: #0a1725ed; }
+  .dashboard__hero .dashboard__weekNav {
+    background: var(--sheet, #08162399);
+    border-radius: 10px;
+    padding-inline: .15rem;
+  }
   .dashboard__hero { gap: .5rem; padding: 1rem; }
   .dashboard__hero .week-coach__toggle { margin-left: auto; }
   .dashboard__backdrop {

@@ -2,6 +2,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "./Dashboard";
+import * as client from "../../api/client.js";
 
 vi.mock("../NavBar/NavBar.jsx", () => ({ default: () => null }));
 vi.mock("../Card/TeamGrid.jsx", () => ({
@@ -132,4 +133,27 @@ it("keeps the active week in the calendar trigger until a new schedule is loaded
   expect(picker.getAttribute("aria-expanded")).toBe("false");
   rerender(<Dashboard {...props} week={10} />);
   expect(picker.textContent).toBe("Week 10");
+});
+
+it("keeps the weekly brief last in the hero and removes it after the slate ends", async () => {
+  const slate = { season: 2026, week: 17 };
+  const matchup = { ...slate, home_team: "ARI", away_team: "LV", game_id: "2026_17_ARI_LV",
+    kickoff: "2099-01-01T00:00:00Z" };
+  const forecasts = vi.spyOn(client, "getWeekForecasts").mockResolvedValue({
+    slate, favorites: [{ game_id: matchup.game_id, projected_score: "LV 24 - 20 ARI",
+      predicted_winner: "LV", favorite_win_probability: .65 }],
+  });
+  try {
+    const { rerender } = render(<Dashboard schedule={[matchup]} loadScheduleForWeek={vi.fn()} />);
+    const hero = screen.getByRole("heading", { name: "Week 17 predictions" }).closest(".dashboard__hero");
+    const brief = await screen.findByRole("region", { name: "Weekly brief" });
+    expect(hero.lastElementChild.contains(brief)).toBe(true);
+    expect(hero.contains(screen.getByRole("region", { name: "Matchups" }))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Jump to week" }));
+    expect(hero.lastElementChild.contains(brief)).toBe(true);
+    rerender(<Dashboard schedule={[{ ...matchup, kickoff: "2020-01-01T00:00:00Z" }]} />);
+    expect(hero.querySelector(".dashboard__brief")).toBeNull();
+  } finally {
+    forecasts.mockRestore();
+  }
 });

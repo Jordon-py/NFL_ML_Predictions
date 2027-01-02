@@ -313,6 +313,11 @@ export default function Dashboard({
                   aria-label="Next week" title="Next week" onClick={() => stepWeek(1)}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18" /></svg>
                 </button>
+                <span className="dashboard__weekScale" aria-hidden="true">
+                  {Array.from({ length: MAX_WEEK }, (_, index) => (
+                    <i key={index} data-current={index + 1 === Number(weekValue)} />
+                  ))}
+                </span>
               </div>
             )}
           </div>
@@ -409,14 +414,14 @@ export default function Dashboard({
             {manualSlateUrl && <input aria-label="Weekly schedule link" readOnly value={manualSlateUrl}
               onFocus={(event) => event.target.select()} />}
           </div>
+          {!scheduleLoading && !scheduleError && safeGames[0]?.away_team && (
+            <Suspense fallback={null}>
+              <WeekBrief key={loadedSeason + '-' + weekValue} concealed={concealed.size > 0}
+                season={loadedSeason} week={Number(weekValue)} schedule={safeGames} onPreview={openPreview} />
+            </Suspense>
+          )}
         </section>
 
-        {!scheduleLoading && !scheduleError && safeGames[0]?.away_team && (
-          <Suspense fallback={null}>
-            <WeekBrief key={loadedSeason + '-' + weekValue} concealed={concealed.size > 0}
-              season={loadedSeason} week={Number(weekValue)} schedule={safeGames} onPreview={openPreview} />
-          </Suspense>
-        )}
         {!scheduleLoading && !scheduleError && safeGames[0]?.away_team &&
           <WeekCarousel schedule={safeGames} />}
 
