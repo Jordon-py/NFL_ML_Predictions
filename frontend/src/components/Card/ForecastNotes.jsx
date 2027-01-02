@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getPremiumExplanation } from '../../api/client.js';
 import { buildMatchupKey } from '../../utils/gameUtils.js';
+import CoachPrompt from '../../intelligence/CoachPrompt.jsx';
 import styles from './Card.module.css';
 
 function readCommentary(prediction) {
@@ -29,6 +30,10 @@ export default function ForecastNotes({ matchup, prediction, onRefresh }) {
         week: Number(matchup.week),
       });
       const reply = typeof response?.reply === 'string' ? response.reply.trim() : '';
+      if (response?.used_llm === false && response.error_code === 'usage_required') {
+        setStatus('quota');
+        return;
+      }
       if (!reply || response.used_llm !== true || !response.prediction || /^Premium AI analysis is temporarily unavailable/i.test(reply)) {
         throw new Error('No generated commentary');
       }
@@ -57,13 +62,16 @@ export default function ForecastNotes({ matchup, prediction, onRefresh }) {
       <div role="status" aria-live="polite">{notes && <p className={styles.notesText}>{notes}</p>}</div>
       {!notes && (
         <>
-          <button type="button" className={styles.premiumButton} onClick={requestNotes} disabled={status === 'loading'}>
+          {status !== 'quota' && <button type="button" className={styles.premiumButton} onClick={requestNotes} disabled={status === 'loading'}>
             {status === 'loading' ? 'Loading commentary…' : status === 'error' ? 'Retry commentary' : 'Load commentary'}
-          </button>
+          </button>}
           {status === 'changed' && (onRefresh
             ? <p role="status">The forecast changed. <button type="button" className={styles.textButton} onClick={onRefresh}>Refresh preview</button></p>
             : <p role="status">The current forecast differs from this saved game. Your original scores are unchanged.</p>)}
-          {status === 'error' && <p role="status">Commentary is unavailable. The forecast is unchanged.</p>}
+          {(status === 'quota' || status === 'error') && <>
+            <p role="status">Commentary is unavailable. The forecast is unchanged.</p>
+            <CoachPrompt season={Number(matchup.season)} week={Number(matchup.week)} matchup={matchup} />
+          </>}
         </>
       )}
     </div>

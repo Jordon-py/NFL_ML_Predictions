@@ -1,0 +1,12 @@
+.coach-prompt { display:flex; align-items:center; flex-wrap:wrap; column-gap:.8rem; }
+.coach-prompt > button {
+  background:none; border:0; padding:0 .2rem; color:var(--mint);
+  min-height:44px; cursor:pointer; font:650 .9rem/1.4 var(--font-sans);
+  text-decoration:underline; text-underline-offset:.24rem;
+}
+.coach-prompt > button:focus-visible { outline:2px solid var(--focus); border-radius:6px; }
+.coach-prompt > span { font-size:.86rem; color:var(--mist); }
+.coach-prompt > textarea {
+  margin:.25rem 0; padding:.6rem; width:100%; resize:vertical; color:var(--ink); font:inherit;
+  border:1px solid var(--outline, var(--rule)); border-radius:12px; background:var(--solid, var(--panel));
+}
